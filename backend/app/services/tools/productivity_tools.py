@@ -1,0 +1,115 @@
+"""Ferramentas de produtividade: notas, lembretes/timers, área de transferência, tela e sites."""
+
+from datetime import datetime
+from typing import Any
+
+from app.services.reminder_service import parse_when
+from app.services.tools.base import CONFIRM, FREE, Tool, ToolContext, ToolResult, schema, short, text_arg
+from app.utils import system_control as sc
+from app.utils import web
+
+
+def _notes_list(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
+    notes = ctx.notes.list_all()[:30]
+    if not notes:
+        return ToolResult(text="Nenhuma nota.", summary="Sem notas")
+    lines = [f"- [{n['id'][:8]}]{' (fixada)' if n.get('pinned') else ''} {short(n['text'], 200)}" for n in notes]
+    return ToolResult(text="Notas do usuário:\n" + "\n".join(lines), summary=f"{len(notes)} notas")
+
+
+def _note_create(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
+    note = ctx.notes.create(text_arg(args, "texto", limit=2000))
+    ctx.emit_ui("notes", {"action": "changed"})
+    return ToolResult(text="Nota criada.", summary=short(note["text"], 50))
+
+
+def _format_due(iso: str) -> str:
+    due = datetime.fromisoformat(iso)
+    today = datetime.now(due.tzinfo).date()
+    day = "hoje" if due.date() == today else due.strftime("%d/%m")
+    return f"{day} às {due.strftime('%H:%M')}"
+
+
+def _reminder_create(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
+    text = text_arg(args, "texto", limit=300)
+    minutes = args.get("em_minutos")
+    when_raw = text_arg(args, "quando", required=False, limit=40)
+    if isinstance(minutes, (int, float)) and not isinstance(minutes, bool):
+        reminder = ctx.reminders.create(text, in_minutes=float(minutes), kind="timer" if args.get("timer") else "lembrete")
+    elif when_raw:
+        reminder = ctx.reminders.create(text, when=parse_when(when_raw))
+    else:
+        raise ValueError("Informe 'quando' (AAAA-MM-DD HH:MM) ou 'em_minutos'.")
+    ctx.emit_ui("reminders", {"action": "changed"})
+    when = _format_due(reminder["due"])
+    return ToolResult(text=f"Lembrete marcado para {when}: {reminder['text']} (id {reminder['id']}).", summary=f"{when} · {short(text, 40)}")
+
+
+def _reminders_list(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
+    items = ctx.reminders.list_all()
+    if not items:
+        return ToolResult(text="Nenhum lembrete pendente.", summary="Nenhum")
+    lines = [f"- [{r['id']}] {_format_due(r['due'])}: {r['text']}" for r in items]
+    return ToolResult(text="Lembretes:\n" + "\n".join(lines), summary=f"{len(items)} lembretes")
+
+
+def _reminder_cancel(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
+    reminder = ctx.reminders.cancel(text_arg(args, "id", limit=40))
+    ctx.emit_ui("reminders", {"action": "changed"})
+    return ToolResult(text=f"Lembrete cancelado: {reminder['text']}.", summary=short(reminder["text"], 50))
+
+
+def _clipboard(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
+    action = text_arg(args, "acao")
+    if action == "ler":
+        text = ctx.clipboard.current()
+        return ToolResult(text=f"--- Área de transferência (dados) ---\n{text}\n--- Fim ---", summary=short(text, 50))
+    if action == "historico":
+        items = ctx.clipboard.history()
+        if not items:
+            return ToolResult(text="O histórico está vazio (ou desligado nas configurações).", summary="Vazio")
+        lines = [f"[{i + 1}] {short(item['text'], 400)}" for i, item in enumerate(items[:10])]
+        return ToolResult(text="Histórico (mais recente primeiro):\n" + "\n".join(lines), summary=f"{len(items)} itens")
+    if action == "escrever":
+        text = text_arg(args, "texto", limit=20000)
+        ctx.clipboard.write(text)
+        return ToolResult(text="Copiei para a área de transferência (o usuário pode colar com Ctrl+V).", summary=short(text, 50))
+    raise ValueError("Use ler, historico ou escrever.")
+
+
+def _screen(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
+    data, (width, height) = sc.screenshot_png_base64()
+    return ToolResult(text=f"Print da tela ({width}x{height}) anexado abaixo.", summary="Tela capturada", images=[("image/png", data)])
+
+
+def _open_site(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
+    url = text_arg(args, "url", limit=2000)
+    web.open_url(url)
+    return ToolResult(text=f"Abri {url} no navegador do usuário.", summary=short(url, 60), items=[{"label": short(url, 60), "url": url}])
+
+
+TOOLS = [
+    Tool("notas_listar", "Ver notas", "Lista as notas rápidas do usuário (menu Notas).", schema(), _notes_list, label="Lendo suas notas"),
+    Tool("nota_criar", "Criar nota", "Cria uma nota rápida no menu Notas.", schema({"texto": {"type": "string"}}, ["texto"]),
+         _note_create, label="Criando uma nota"),
+    Tool("lembrete_criar", "Criar lembrete",
+         "Cria um lembrete/timer: a KIRA avisa na tela na hora. Use 'quando' (AAAA-MM-DD HH:MM, hora local) ou "
+         "'em_minutos' (timer). Para timers, timer=true.",
+         schema({"texto": {"type": "string"}, "quando": {"type": "string"}, "em_minutos": {"type": "number", "minimum": 0.1},
+                 "timer": {"type": "boolean"}}, ["texto"]),
+         _reminder_create, label=lambda a: f"Lembrete: {short(str(a.get('texto', '')), 40)}"),
+    Tool("lembretes_listar", "Ver lembretes", "Lista os lembretes e timers pendentes.", schema(), _reminders_list, label="Vendo os lembretes"),
+    Tool("lembrete_cancelar", "Cancelar lembrete", "Cancela um lembrete pelo id.", schema({"id": {"type": "string"}}, ["id"]),
+         _reminder_cancel, label="Cancelando um lembrete"),
+    Tool("area_transferencia", "Área de transferência",
+         "ler: o texto copiado agora; historico: os últimos textos copiados; escrever: coloca um texto para o usuário colar.",
+         schema({"acao": {"type": "string", "enum": ["ler", "historico", "escrever"]}, "texto": {"type": "string"}}, ["acao"]),
+         _clipboard, risk=lambda a: FREE if a.get("acao") == "escrever" else CONFIRM,
+         label=lambda a: {"ler": "Lendo o que você copiou", "historico": "Lendo o histórico de cópias"}.get(str(a.get("acao")), "Copiando para você"),
+         confirm=lambda a: "Permitir que a KIRA leia o que você copiou?" if a.get("acao") == "ler" else "Permitir que a KIRA leia o histórico do que você copiou?"),
+    Tool("tela_capturar", "Ver a tela",
+         "Tira um print da tela principal para você VER o que o usuário está vendo ('o que tem na minha tela?', erros, etc.).",
+         schema(), _screen, risk=CONFIRM, label="Olhando a sua tela", confirm="Permitir que a KIRA veja a sua tela (um print agora)?"),
+    Tool("abrir_site", "Abrir site", "Abre um site (http/https) no navegador PADRÃO do usuário (ex.: buscas no Google, YouTube, mapas).",
+         schema({"url": {"type": "string"}}, ["url"]), _open_site, label=lambda a: f"Abrindo {short(str(a.get('url', '')), 40)}"),
+]

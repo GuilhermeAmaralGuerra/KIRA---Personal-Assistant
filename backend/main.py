@@ -1,0 +1,174 @@
+"""Ponto de entrada: abre a KIRA (a ilha no topo da tela). Fechar a janela encerra o app."""
+
+import logging
+import sys
+from pathlib import Path
+
+from app import config
+from app.api import Api, Assistant
+from app.services.browser_service import BrowserService
+from app.services.chat_service import ChatService
+from app.services.clipboard_service import ClipboardService
+from app.services.conversation_store import ConversationStore
+from app.services.files_service import FilesService, QuickFolder
+from app.services.integrations import KiraIntegrations
+from app.services.memory_service import MemoryService
+from app.services.music_service import MusicService
+from app.services.notes_service import NotesService
+from app.services.now_playing_service import NowPlayingService
+from app.services.reminder_service import ReminderService
+from app.services.settings_service import SettingsService
+from app.services.startup_service import StartupService
+from app.services.storage_service import StorageService
+from app.services.system_service import SystemService
+from app.services.tool_service import ToolService
+from app.services.tools import build_tools
+from app.services.tools.base import ToolContext
+from app.utils import system_control, win32
+from app.utils.hotkey import GlobalHotkey
+from app.utils.json_store import JsonStore
+from app.utils.known_folders import get_known_folder
+from app.utils.mcp_http import McpHttpServer
+from app.utils.media_server import MediaServer
+from app.utils.system_media import SystemMediaClient
+from app.window.island import Island
+
+QUICK_FOLDERS = [
+    ("desktop", "Área de trabalho"),
+    ("documents", "Documentos"),
+    ("downloads", "Downloads"),
+    ("pictures", "Imagens"),
+    ("music", "Músicas"),
+    ("videos", "Vídeos"),
+]
+
+MCP_INSTRUCTIONS = (
+    "Ferramentas da KIRA para controlar o PC do usuário (Windows). Algumas ações pedem confirmação "
+    "ao usuário na tela; respeite quando ele negar."
+)
+
+
+def resolve_frontend_url() -> str:
+    if config.DEV_SERVER_URL:
+        return config.DEV_SERVER_URL
+    if not config.FRONTEND_INDEX.exists():
+        sys.exit("Frontend não compilado. Rode 'npm run build' em frontend/ ou use scripts\\build.bat.")
+    return str(config.FRONTEND_INDEX)
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO)
+    # Uma só KIRA por vez: abrir o .exe de novo não cria uma segunda janela.
+    if config.IS_FROZEN and not win32.acquire_single_instance(config.SINGLE_INSTANCE_NAME):
+        sys.exit(0)
+    win32.enable_dpi_awareness()
+
+    settings_service = SettingsService(
+        JsonStore(config.SETTINGS_FILE, dict), default_music_folder=str(get_known_folder("music"))
+    )
+    settings = settings_service.get()
+
+    media_server = MediaServer()
+    media_server.start()
+
+    island = Island(
+        title=config.WINDOW_TITLE,
+        url=resolve_frontend_url(),
+        background_color=config.THEME_BACKGROUNDS[settings["user"]["theme"]],
+        always_on_top=settings["assistant"]["always_on_top"],
+        icon=str(config.ICON_FILE) if config.ICON_FILE.exists() else None,
+    )
+
+    notes = NotesService(JsonStore(config.NOTES_FILE, list))
+    music = MusicService(media_server)
+    now_playing = NowPlayingService(SystemMediaClient())
+    files = FilesService(
+        [QuickFolder(key, label, str(get_known_folder(key))) for key, label in QUICK_FOLDERS]
+        + [QuickFolder("home", "Pasta pessoal", str(Path.home()))]
+    )
+    system = SystemService()
+
+    # ---- assistente: memória, lembretes, área de transferência, navegador e ferramentas ----
+    memory = MemoryService(config.MEMORY_DIR)
+    memory.ensure_initialized()
+    reminders = ReminderService(JsonStore(config.REMINDERS_FILE, list))
+    clipboard = ClipboardService(
+        read_text=system_control.read_clipboard_text,
+        write_text=system_control.write_clipboard_text,
+        sequence=system_control.clipboard_sequence,
+        enabled=lambda: settings_service.get()["ai"]["clipboard_history"],
+    )
+    browser = BrowserService(config.BROWSER_PROFILE_DIR, visible=lambda: settings_service.get()["ai"]["browser_visible"])
+
+    context = ToolContext(
+        services={
+            "settings": settings_service, "notes": notes, "files": files, "system": system, "now_playing": now_playing,
+            "music": music, "reminders": reminders, "clipboard": clipboard, "browser": browser,
+        },
+        emit_ui=island.emit,
+    )
+    tool_service = ToolService(build_tools(lambda: context), context, settings_service, config.ACTIONS_LOG_FILE)
+    mcp_server = McpHttpServer("kira", config.APP_VERSION, tool_service.mcp_tools, tool_service.call_mcp, MCP_INSTRUCTIONS)
+    mcp_server.start()
+
+    chat = ChatService(
+        store=ConversationStore(config.CONVERSATIONS_DIR, legacy_file=config.CHAT_FILE),
+        memory=memory,
+        settings=settings_service,
+        work_dir=config.CLAUDE_WORK_DIR,
+        integrations=KiraIntegrations(mcp_server, tool_service, settings_service),
+    )
+    chat.set_listener(lambda event: island.emit("chat", event))
+    tool_service.set_listener(chat.record_action)
+    reminders.set_notifier(lambda reminder: island.emit("notify", {"kind": "reminder", "reminder": reminder}))
+
+    def on_hotkey() -> None:
+        island.bring_to_front()
+        island.emit("command", {"action": "palette"})
+
+    hotkey = GlobalHotkey(on_hotkey)
+
+    def set_hotkey(enabled: bool) -> bool:
+        if enabled:
+            hotkey.start()
+        else:
+            hotkey.stop()
+        return hotkey.registered
+
+    if settings["assistant"]["global_hotkey"]:
+        hotkey.start()
+
+    api = Api(
+        island=island,
+        settings=settings_service,
+        notes=notes,
+        music=music,
+        now_playing=now_playing,
+        files=files,
+        storage=StorageService(),
+        system=system,
+        startup=StartupService(Path(sys.executable) if config.IS_FROZEN else None),
+        assistant=Assistant(
+            chat=chat, memory=memory, tools=tool_service, reminders=reminders, clipboard=clipboard, browser=browser,
+            set_hotkey=set_hotkey, hotkey_active=lambda: hotkey.registered,
+        ),
+    )
+    reminders.start()
+    clipboard.start()
+
+    island.create(js_api=api)
+    island.run(debug=bool(config.DEV_SERVER_URL))
+
+    # ---- encerramento ----
+    chat.stop()
+    hotkey.stop()
+    reminders.stop()
+    clipboard.stop()
+    browser.shutdown()
+    mcp_server.stop()
+    media_server.stop()
+    sys.exit(0)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <!--
+    Kira: bulldog branquinha com mancha caramelo no olho, orelhas dobradas e a linguinha para fora.
+    As classes "kira-*" são animadas pelo CSS do app (piscar, latir, língua, inclinar a cabeça).
+    Partes que só aparecem nas animações começam com opacity="0" (assim o ícone fica parado).
+  -->
+  <g class="kira-head">
+    <!-- Orelhas dobradas caindo para os lados (estilo bulldog) -->
+    <g class="kira-ear kira-ear--left">
+      <path d="M40 29 C27 21 9 24 4 37 C1 46 3 57 9 61 C14 64 19 60 19 53 L22 41 Z" fill="#E0A066" stroke="#3B2A23" stroke-width="3.5" />
+      <path d="M9 44 C11 37 17 33 25 32" stroke="#B9763F" stroke-width="3" />
+    </g>
+    <g class="kira-ear kira-ear--right">
+      <path d="M88 29 C101 21 119 24 124 37 C127 46 125 57 119 61 C114 64 109 60 109 53 L106 41 Z" fill="#E0A066" stroke="#3B2A23" stroke-width="3.5" />
+      <path d="M119 44 C117 37 111 33 103 32" stroke="#B9763F" stroke-width="3" />
+    </g>
+
+    <!-- Cabeça quadradona com bochechas largas -->
+    <path
+      d="M34 26 H94 C107 26 114 34 114 47 V76 C114 98 99 112 80 112 H48 C29 112 14 98 14 76 V47 C14 34 21 26 34 26 Z"
+      fill="#FFF7EE" stroke="#3B2A23" stroke-width="3.5"
+    />
+
+    <!-- Mancha caramelo no olho -->
+    <path d="M20 46 C20 35 27 30 37 30 H50 C57 30 60 35 60 42 V54 C60 63 54 68 45 68 H32 C24 68 20 62 20 54 Z" fill="#E0A066" />
+
+    <!-- Bochechas -->
+    <ellipse cx="27" cy="82" rx="7" ry="4.5" fill="#FFA9A0" opacity="0.6" />
+    <ellipse cx="101" cy="82" rx="7" ry="4.5" fill="#FFA9A0" opacity="0.6" />
+
+    <!-- Sobrancelhas (sobem quando ela late) -->
+    <g class="kira-brows" stroke="#3B2A23" stroke-width="3">
+      <path d="M34 44 Q40 40 46 43" />
+      <path d="M82 43 Q88 40 94 44" />
+    </g>
+
+    <!-- Olhos -->
+    <g class="kira-eye kira-eye--left">
+      <ellipse cx="40" cy="55" rx="7.5" ry="8.5" fill="#2B1E19" />
+      <circle cx="43" cy="51.5" r="3" fill="#FFFFFF" />
+      <circle cx="37.5" cy="59" r="1.3" fill="#FFFFFF" opacity="0.85" />
+    </g>
+    <g class="kira-eye kira-eye--right">
+      <ellipse cx="88" cy="55" rx="7.5" ry="8.5" fill="#2B1E19" />
+      <circle cx="91" cy="51.5" r="3" fill="#FFFFFF" />
+      <circle cx="85.5" cy="59" r="1.3" fill="#FFFFFF" opacity="0.85" />
+    </g>
+
+    <!-- Focinho largo -->
+    <rect x="36" y="64" width="56" height="38" rx="17" fill="#FFFFFF" stroke="#3B2A23" stroke-width="3" />
+    <g fill="#9C8478" opacity="0.55">
+      <circle cx="46" cy="84" r="1.4" />
+      <circle cx="43" cy="89" r="1.2" />
+      <circle cx="82" cy="84" r="1.4" />
+      <circle cx="85" cy="89" r="1.2" />
+    </g>
+
+    <!-- Nariz -->
+    <path d="M54 68 H74 C79 68 80 72 77 76 L70 82 C66 85 62 85 58 82 L51 76 C48 72 49 68 54 68 Z" fill="#2B1E19" />
+    <ellipse cx="59" cy="71.5" rx="3.5" ry="1.6" fill="#FFFFFF" opacity="0.5" />
+
+    <!-- Boca fechada + linguinha (estado normal) -->
+    <g class="kira-mouth-closed" stroke="#2B1E19" stroke-width="3">
+      <path d="M64 84 V89" />
+      <path d="M53 88 C56 93 61 93 64 89 C67 93 72 93 75 88" />
+    </g>
+    <g class="kira-tongue">
+      <path d="M59.5 91 C59.5 99 62 102 65.5 102 C69 102 70.5 98.5 69.5 91 C66 92.5 63 92.5 59.5 91 Z" fill="#FF7F91" stroke="#3B2A23" stroke-width="2.5" />
+      <path d="M64.8 93 V98" stroke="#E25D72" stroke-width="1.8" />
+    </g>
+
+    <!-- Boca aberta (latindo) -->
+    <g class="kira-mouth-open" opacity="0">
+      <path d="M51 87 C57 84 71 84 77 87 C77 99 71 105 64 105 C57 105 51 99 51 87 Z" fill="#6B2433" stroke="#2B1E19" stroke-width="3" />
+      <path d="M56 99 C58 95 70 95 72 99 C70 103 58 103 56 99 Z" fill="#FF7F91" />
+    </g>
+  </g>
+
+  <!-- Ondinhas do latido (fora da cabeça) -->
+  <g class="kira-bark" opacity="0" stroke="#E0A066" stroke-width="3.5">
+    <path d="M118 68 L125 64" />
+    <path d="M119 77 H127" />
+    <path d="M118 86 L125 90" />
+  </g>
+</svg>

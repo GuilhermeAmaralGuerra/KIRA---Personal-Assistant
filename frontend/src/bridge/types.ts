@@ -1,0 +1,349 @@
+/** Tipos dos dados trocados com o backend Python. */
+
+export type Theme = 'dark' | 'graphite' | 'light';
+export type CollapsedDisplay = 'clock' | 'greeting' | 'music';
+export type RepeatMode = 'off' | 'all' | 'one';
+export type IslandMode = 'collapsed' | 'peek' | 'panel' | 'fullscreen';
+/** Modelo do Claude que a KIRA usa ("default" = o padrão do plano do usuário). */
+export type AiModel = 'default' | 'haiku' | 'sonnet' | 'opus' | 'fable';
+export type AiEffort = 'default' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+
+export interface Settings {
+  user: {
+    name: string;
+    accent: string;
+    theme: Theme;
+    collapsed_display: CollapsedDisplay;
+    show_seconds: boolean;
+    sounds: boolean;
+    onboarded: boolean;
+  };
+  assistant: {
+    auto_collapse: boolean;
+    collapse_delay_ms: number;
+    always_on_top: boolean;
+    start_with_windows: boolean;
+    global_hotkey: boolean;
+  };
+  music: {
+    folder: string;
+    volume: number;
+    shuffle: boolean;
+    repeat: RepeatMode;
+  };
+  ai: {
+    model: AiModel;
+    effort: AiEffort;
+    memory_enabled: boolean;
+    /** O usuário viu o aviso de que a KIRA e o Claude acessam a memória. */
+    privacy_acknowledged: boolean;
+    /** Ferramentas marcadas como "sempre permitir". */
+    always_allow: string[];
+    browser_visible: boolean;
+    clipboard_history: boolean;
+    /** Conectores MCP extras (JSON). */
+    extra_mcp_servers: string;
+  };
+}
+
+export type DeepPartial<T> = { [K in keyof T]?: T[K] extends object ? DeepPartial<T[K]> : T[K] };
+export type SettingsPatch = DeepPartial<Settings>;
+
+/** Tamanho [largura, altura] em px de cada modo da ilha (definido no Python). */
+export type IslandSizes = Record<Exclude<IslandMode, 'fullscreen'>, [number, number]>;
+
+export interface AppInfo {
+  name: string;
+  assistant_name: string;
+  version: string;
+  data_dir: string;
+  memory_dir: string;
+  executable_name: string;
+  startup_supported: boolean;
+  island_sizes: IslandSizes;
+  hotkey: string;
+  hotkey_active: boolean;
+}
+
+export interface Bootstrap {
+  settings: Settings;
+  app: AppInfo;
+}
+
+export interface Note {
+  id: string;
+  text: string;
+  pinned: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Track {
+  id: string;
+  title: string;
+  artist: string;
+  album: string;
+  duration: number;
+  path: string;
+  url: string;
+}
+
+export interface MusicLibrary {
+  folder: string;
+  exists: boolean;
+  tracks: Track[];
+}
+
+/** O que está tocando em outro app do PC (Spotify, YouTube Music no navegador...). */
+export interface SystemMedia {
+  app_id: string;
+  source: string;
+  title: string;
+  artist: string;
+  album: string;
+  status: 'playing' | 'paused' | 'stopped' | 'changing';
+  position: number;
+  duration: number;
+  can_play_pause: boolean;
+  can_next: boolean;
+  can_previous: boolean;
+  can_seek: boolean;
+  /** Capa em data URL, quando o app informa. */
+  artwork: string | null;
+}
+
+export interface NowPlayingState {
+  /** False quando o Windows não oferece o controle de mídia (ex.: pacotes ausentes). */
+  available: boolean;
+  media: SystemMedia | null;
+}
+
+export type MediaCommand = 'play_pause' | 'next' | 'previous' | 'seek';
+
+export interface QuickFolder {
+  id: string;
+  label: string;
+  path: string;
+}
+
+export interface FileEntry {
+  name: string;
+  path: string;
+  is_dir: boolean;
+  size: number;
+  modified: number;
+  extension: string;
+}
+
+export interface DirectoryListing {
+  path: string;
+  parent: string | null;
+  entries: FileEntry[];
+}
+
+export interface SearchResult {
+  path: string;
+  query: string;
+  truncated: boolean;
+  entries: FileEntry[];
+}
+
+export interface Drive {
+  path: string;
+  label: string;
+  total: number;
+  used: number;
+  free: number;
+  percent: number;
+}
+
+/** Estado da análise de espaço (roda em segundo plano no Python). */
+export interface StorageStatus {
+  status: 'idle' | 'scanning' | 'done' | 'cancelled' | 'error';
+  root: string | null;
+  files: number;
+  bytes: number;
+  skipped: number;
+  elapsed_seconds: number;
+  error: string | null;
+}
+
+export interface StorageFolder {
+  root: string;
+  path: string;
+  size: number;
+  files: number;
+  /** Arquivos que estão direto nesta pasta (fora das subpastas). */
+  loose_files_size: number;
+  children: { name: string; path: string; size: number; files: number }[];
+  largest_files: { name: string; path: string; size: number }[];
+}
+
+export interface SystemStats {
+  cpu: { percent: number; cores: number };
+  memory: { percent: number; used: number; total: number };
+  disk: { percent: number; used: number; total: number };
+  battery: { percent: number; plugged: boolean } | null;
+  uptime_seconds: number;
+  host: { name: string; os: string };
+  processes: { name: string; memory: number }[];
+}
+
+/* ---- Claude (Claude Code do próprio usuário) ------------------------------------------ */
+
+export interface ClaudeStatus {
+  installed: boolean;
+  version: string | null;
+  logged_in: boolean;
+  /** "claude.ai" (assinatura) ou outro método de login do Claude Code. */
+  auth_method: string | null;
+  /** Plano da assinatura (ex.: "pro", "max"). */
+  plan: string | null;
+  install_command: string;
+  docs_url: string;
+  checked_at: string;
+}
+
+export interface UsageWindow {
+  /** De 0 a 1. */
+  utilization: number | null;
+  /** Segundos desde 1970 (Unix). */
+  resets_at: number | null;
+  status: string | null;
+}
+
+export interface RateLimit {
+  status: string | null;
+  type: string | null;
+  resets_at: number | null;
+  five_hour: UsageWindow | null;
+  seven_day: UsageWindow | null;
+  updated_at: string;
+}
+
+export type ActionStatus = 'running' | 'awaiting' | 'done' | 'error' | 'denied';
+
+/** Uma ação da KIRA no PC (cartão no chat). */
+export interface ChatAction {
+  id: string;
+  tool: string;
+  title: string;
+  label: string;
+  risk: 'free' | 'confirm' | 'danger';
+  status: ActionStatus;
+  detail: string;
+  items: { label: string; path?: string; url?: string }[];
+  /** Pergunta de confirmação (quando status = awaiting). */
+  question?: string;
+  allow_always?: boolean;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  created_at: string;
+  status?: 'ok' | 'error' | 'stopped';
+  /** O que a KIRA fez para responder (pesquisas, páginas lidas, memória...). */
+  activity?: string[];
+  actions?: ChatAction[];
+  attachments?: { name: string; path: string }[];
+  memory_changed?: boolean;
+  current_activity?: string | null;
+}
+
+export interface ChatState {
+  conversation_id: string;
+  messages: ChatMessage[];
+  replying: boolean;
+  live: ChatMessage | null;
+  rate_limit: RateLimit | null;
+}
+
+/** Eventos enviados pelo Python enquanto a KIRA responde. */
+export type ChatEvent =
+  | { type: 'delta'; text: string }
+  | { type: 'activity'; label: string | null }
+  | { type: 'usage'; rate_limit: RateLimit }
+  | { type: 'action'; action: ChatAction; standalone: boolean }
+  | { type: 'done'; message: ChatMessage; reconnect: boolean };
+
+export interface ConversationSummary {
+  id: string;
+  title: string;
+  updated_at: string;
+  messages: number;
+}
+
+export interface Reminder {
+  id: string;
+  text: string;
+  kind: 'lembrete' | 'timer';
+  due: string;
+  created_at: string;
+  status: 'pending' | 'fired' | 'done' | 'cancelled';
+  late?: boolean;
+}
+
+export interface ToolInfo {
+  name: string;
+  title: string;
+  risk: 'free' | 'confirm' | 'danger' | 'variable';
+}
+
+export interface ActionLogEntry {
+  at: string;
+  tool: string;
+  title: string;
+  label: string;
+  status: ActionStatus;
+  detail: string;
+}
+
+export interface BrowserStatus {
+  available: boolean;
+  browser: string | null;
+  running: boolean;
+  profile_dir: string;
+}
+
+export interface QuickPreview {
+  tool: string;
+  description: string;
+}
+
+export interface QuickResult {
+  description: string;
+  summary: string;
+  text: string;
+}
+
+export interface Routine {
+  nome: string;
+  passos: number;
+}
+
+/* ---- Memória da KIRA -------------------------------------------------------------------- */
+
+export interface MemoryFile {
+  /** Caminho relativo à pasta de memória (ex.: "projetos/viagem.md"). */
+  path: string;
+  name: string;
+  kind: 'md' | 'json';
+  size: number;
+  modified: string;
+  preview: string;
+  /** False quando um .json está inválido. */
+  valid: boolean;
+}
+
+export interface MemorySummary {
+  root: string;
+  files: MemoryFile[];
+  total_size: number;
+  updated_at: string | null;
+}
+
+export interface MemoryFileContent extends MemoryFile {
+  content: string;
+}

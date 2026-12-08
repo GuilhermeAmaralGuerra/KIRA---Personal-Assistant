@@ -1,0 +1,166 @@
+import { AlarmClock, ArrowRight, Cpu, MemoryStick, Music2, Play, Sparkles, StickyNote } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+
+import { bridge } from '../../bridge/api';
+import type { Note, Reminder, Routine } from '../../bridge/types';
+import { Kira } from '../../components/Kira';
+import { Meter } from '../../components/layout';
+import { useClock } from '../../hooks/useClock';
+import { AFTER_TRANSITION_MS, usePolling } from '../../hooks/usePolling';
+import { useIsland } from '../../island/IslandProvider';
+import type { MenuId } from '../../island/menus';
+import { useSettings } from '../../state/SettingsProvider';
+import { formatLongDate, formatTime, greetingFor } from '../../utils/format';
+import { useChat } from '../chat/ChatProvider';
+import { MiniPlayer } from '../music/MiniPlayer';
+import { Onboarding } from './Onboarding';
+import { useActiveMedia } from '../music/useActiveMedia';
+
+export function HomeMenu() {
+  const { settings, app } = useSettings();
+  const { openMenu } = useIsland();
+  const media = useActiveMedia();
+  const now = useClock(true);
+  const stats = usePolling(() => bridge.getSystemStats(), 3000).data;
+  const [notes, setNotes] = useState<Note[] | null>(null);
+  const [reminders, setReminders] = useState<Reminder[] | null>(null);
+  const [routines, setRoutines] = useState<Routine[]>([]);
+  const { send, mood, isReplying, dataVersion } = useChat();
+
+  useEffect(() => {
+    // Depois da animação de abertura, para não disputar o processador com ela.
+    const timer = window.setTimeout(() => {
+      bridge.listNotes().then(setNotes).catch(() => setNotes([]));
+      bridge.remindersList().then(setReminders).catch(() => setReminders([]));
+      bridge.routines().then(setRoutines).catch(() => setRoutines([]));
+    }, AFTER_TRANSITION_MS);
+    return () => window.clearTimeout(timer);
+  }, [dataVersion]);
+
+  const runRoutine = (routine: Routine) => {
+    openMenu('chat');
+    if (!isReplying) void send(`Execute a rotina "${routine.nome}".`);
+  };
+
+  const { user } = settings;
+
+  return (
+    <div className="home">
+      {!user.onboarded && <Onboarding />}
+      <section className="home__hero">
+        <Kira size={76} animated greet="tilt" mood={mood} />
+        <div>
+          <p className="home__greeting">
+            {greetingFor(now)}
+            {user.name ? `, ${user.name}` : ''}!
+          </p>
+          <p className="home__date">
+            {formatLongDate(now)} · <span className="home__clock">{formatTime(now, true)}</span>
+          </p>
+        </div>
+      </section>
+
+      <div className="home__grid">
+        <HomeCard icon={Sparkles} title={`Falar com a ${app.assistant_name}`} target="chat" onOpen={openMenu}>
+          <p className="muted">Pergunte algo ou peça uma tarefa.</p>
+        </HomeCard>
+
+        <HomeCard icon={Music2} title="Tocando agora" target="music" onOpen={openMenu}>
+          {media ? (
+            <MiniPlayer layout="stacked" />
+          ) : (
+            <p className="muted">Nada tocando. Dê play no Spotify, no YouTube Music ou nos seus arquivos.</p>
+          )}
+        </HomeCard>
+
+        <HomeCard icon={Cpu} title="Sistema" target="system" onOpen={openMenu}>
+          {stats ? (
+            <div className="home__stats">
+              <StatLine icon={Cpu} label="CPU" value={stats.cpu.percent} />
+              <StatLine icon={MemoryStick} label="RAM" value={stats.memory.percent} />
+            </div>
+          ) : (
+            <p className="muted">Carregando...</p>
+          )}
+        </HomeCard>
+
+        <HomeCard icon={AlarmClock} title="Próximos lembretes" target="notes" onOpen={openMenu}>
+          {reminders === null ? (
+            <p className="muted">Carregando...</p>
+          ) : reminders.length === 0 ? (
+            <p className="muted">Nada marcado. Peça: “me lembra de ... às 15h”.</p>
+          ) : (
+            <ul className="home__reminders">
+              {reminders.slice(0, 3).map((reminder) => (
+                <li key={reminder.id}>
+                  <span className="home__reminder-time">{new Date(reminder.due).toLocaleString('pt-BR', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</span>
+                  <span className="home__reminder-text">{reminder.text}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </HomeCard>
+
+        <HomeCard icon={Play} title="Rotinas" target="memory" onOpen={openMenu}>
+          {routines.length === 0 ? (
+            <p className="muted">Crie rotinas em Memória → dados/rotinas.json (ou peça para a KIRA).</p>
+          ) : (
+            <div className="chips">
+              {routines.map((routine) => (
+                <button key={routine.nome} type="button" className="chip" onClick={() => runRoutine(routine)} title={`${routine.passos} passos`}>
+                  <Play size={11} aria-hidden /> {routine.nome}
+                </button>
+              ))}
+            </div>
+          )}
+        </HomeCard>
+
+        <HomeCard icon={StickyNote} title="Notas" target="notes" onOpen={openMenu}>
+          {notes === null ? (
+            <p className="muted">Carregando...</p>
+          ) : notes.length === 0 ? (
+            <p className="muted">Nenhuma nota ainda.</p>
+          ) : (
+            <p className="home__note">{notes[0].text}</p>
+          )}
+        </HomeCard>
+      </div>
+    </div>
+  );
+}
+
+interface HomeCardProps {
+  icon: typeof Sparkles;
+  title: string;
+  target: MenuId;
+  onOpen: (menu: MenuId) => void;
+  children: ReactNode;
+}
+
+function HomeCard({ icon: Icon, title, target, onOpen, children }: HomeCardProps) {
+  return (
+    <article className="card home-card">
+      <header className="home-card__header">
+        <span className="home-card__icon">
+          <Icon size={15} aria-hidden />
+        </span>
+        <h2>{title}</h2>
+        <button type="button" className="home-card__open" onClick={() => onOpen(target)} aria-label={`Abrir ${title}`}>
+          <ArrowRight size={15} aria-hidden />
+        </button>
+      </header>
+      {children}
+    </article>
+  );
+}
+
+function StatLine({ icon: Icon, label, value }: { icon: typeof Cpu; label: string; value: number }) {
+  return (
+    <div className="stat-line">
+      <Icon size={14} aria-hidden />
+      <span className="stat-line__label">{label}</span>
+      <Meter value={value} label={label} />
+      <span className="stat-line__value">{Math.round(value)}%</span>
+    </div>
+  );
+}

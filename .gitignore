@@ -1,0 +1,25 @@
+# Dados do usuário (configurações e notas em JSON)
+data/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# Node
+node_modules/
+frontend/dist/
+
+# Build (o .exe é gerado por scripts\build.bat)
+build/
+*.spec
+KIRA.exe
+IlhaAssistente.exe
+
+# Testes (pastas temporárias dentro do projeto)
+backend/.pytest_tmp/
+.teste-kira/
+
+# Configurações locais do Claude Code (específicas desta máquina)
+.claude/settings.local.json

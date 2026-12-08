@@ -1,0 +1,15 @@
+pywebview>=6.0,<7
+psutil>=6.0
+mutagen>=1.47
+# Sessões de mídia do Windows ("tocando no PC": Spotify, YouTube Music, ...)
+winrt-runtime>=3.0
+winrt-Windows.Foundation>=3.0
+winrt-Windows.Media.Control>=3.0
+winrt-Windows.Storage.Streams>=3.0
+# Ferramentas da KIRA no PC
+winrt-Windows.Devices.Radios>=3.0   # ligar/desligar Wi-Fi e Bluetooth
+pycaw>=20240316                     # volume do Windows (Core Audio)
+comtypes>=1.4
+pillow>=10.0                        # print da tela e imagens para o Claude
+pypdf>=5.0                          # ler PDFs
+websocket-client>=1.8               # navegador da KIRA (Edge via DevTools Protocol)

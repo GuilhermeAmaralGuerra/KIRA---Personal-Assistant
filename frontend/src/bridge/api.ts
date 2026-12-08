@@ -1,0 +1,149 @@
+/**
+ * Ponte com o Python (pywebview). Dentro do app, chama `window.pywebview.api`;
+ * no navegador (npm run dev), usa dados simulados para permitir desenvolver a interface.
+ */
+import { mockCall } from './mock';
+import type {
+  ActionLogEntry,
+  Bootstrap,
+  BrowserStatus,
+  ChatMessage,
+  ChatState,
+  ClaudeStatus,
+  ConversationSummary,
+  QuickPreview,
+  QuickResult,
+  Reminder,
+  Routine,
+  ToolInfo,
+  DirectoryListing,
+  Drive,
+  IslandMode,
+  MediaCommand,
+  MemoryFileContent,
+  MemorySummary,
+  MusicLibrary,
+  Note,
+  NowPlayingState,
+  QuickFolder,
+  SearchResult,
+  Settings,
+  SettingsPatch,
+  StorageFolder,
+  StorageStatus,
+  SystemMedia,
+  SystemStats,
+} from './types';
+
+export type BridgeResponse<T = unknown> = { ok: true; data: T } | { ok: false; error: string };
+type PyApi = Record<string, (...args: unknown[]) => Promise<BridgeResponse>>;
+
+declare global {
+  interface Window {
+    pywebview?: { api: PyApi };
+  }
+}
+
+export class BridgeError extends Error {}
+
+const BROWSER_FALLBACK_MS = 1500;
+
+const pyApi: Promise<PyApi | null> = new Promise((resolve) => {
+  if (window.pywebview?.api) return resolve(window.pywebview.api);
+  window.addEventListener('pywebviewready', () => resolve(window.pywebview?.api ?? null), { once: true });
+  setTimeout(() => resolve(window.pywebview?.api ?? null), BROWSER_FALLBACK_MS);
+});
+
+export const isDesktop = () => pyApi.then((api) => api !== null);
+
+async function call<T>(method: string, ...args: unknown[]): Promise<T> {
+  const api = await pyApi;
+  const response = api ? await api[method](...args) : await mockCall(method, args);
+  if (!response.ok) throw new BridgeError(response.error);
+  return response.data as T;
+}
+
+export const bridge = {
+  getBootstrap: () => call<Bootstrap>('get_bootstrap'),
+  setMode: (mode: IslandMode) => call<null>('set_mode', mode),
+  quitApp: () => call<null>('quit_app'),
+  openUrl: (url: string) => call<null>('open_url', url),
+
+  getClaudeStatus: (refresh = false) => call<ClaudeStatus>('get_claude_status', refresh),
+  openClaudeInstall: () => call<null>('open_claude_install'),
+  openClaudeLogin: (console = false) => call<null>('open_claude_login', console),
+  claudeLogout: () => call<ClaudeStatus>('claude_logout'),
+
+  chatState: () => call<ChatState>('chat_state'),
+  chatSend: (text: string, attachments: string[] = []) =>
+    call<{ user: ChatMessage; assistant: ChatMessage | null }>('chat_send', text, attachments),
+  chatStop: () => call<null>('chat_stop'),
+  chatNew: () => call<ChatState>('chat_new'),
+  chatConversations: () => call<ConversationSummary[]>('chat_conversations'),
+  chatOpen: (id: string) => call<ChatState>('chat_open', id),
+  chatDelete: (id: string) => call<ChatState>('chat_delete', id),
+  attachChoose: () => call<string[]>('attach_choose'),
+  attachSave: (name: string, dataBase64: string) => call<string>('attach_save', name, dataBase64),
+
+  actionDecide: (id: string, decision: 'allow' | 'always' | 'deny') => call<null>('action_decide', id, decision),
+  toolsCatalog: () => call<ToolInfo[]>('tools_catalog'),
+  actionsLog: () => call<ActionLogEntry[]>('actions_log'),
+  actionsLogClear: () => call<null>('actions_log_clear'),
+  permissionRevoke: (tool: string) => call<Settings>('permission_revoke', tool),
+
+  quickPreview: (text: string) => call<QuickPreview | null>('quick_preview', text),
+  quickRun: (text: string) => call<QuickResult>('quick_run', text),
+
+  remindersList: () => call<Reminder[]>('reminders_list'),
+  reminderCreate: (text: string, when: string) => call<Reminder>('reminder_create', text, when),
+  reminderCancel: (id: string) => call<Reminder>('reminder_cancel', id),
+  reminderDismiss: (id: string) => call<Reminder>('reminder_dismiss', id),
+  reminderSnooze: (id: string, minutes = 5) => call<Reminder>('reminder_snooze', id, minutes),
+
+  routines: () => call<Routine[]>('routines'),
+  browserStatus: () => call<BrowserStatus>('browser_status'),
+  browserClose: () => call<null>('browser_close'),
+  browserClear: () => call<null>('browser_clear'),
+  clipboardClear: () => call<null>('clipboard_clear'),
+
+  memorySummary: () => call<MemorySummary>('memory_summary'),
+  memoryRead: (path: string) => call<MemoryFileContent>('memory_read', path),
+  memoryWrite: (path: string, content: string) => call<MemoryFileContent>('memory_write', path, content),
+  memoryCreate: (path: string) => call<MemoryFileContent>('memory_create', path),
+  memoryDelete: (path: string) => call<null>('memory_delete', path),
+  memoryClear: () => call<null>('memory_clear'),
+  memoryOpenFolder: () => call<null>('memory_open_folder'),
+
+  updateSettings: (patch: SettingsPatch) => call<Settings>('update_settings', patch),
+  resetSettings: () => call<Settings>('reset_settings'),
+  chooseMusicFolder: () => call<Settings | null>('choose_music_folder'),
+
+  listNotes: () => call<Note[]>('list_notes'),
+  createNote: (text: string) => call<Note>('create_note', text),
+  updateNote: (id: string, changes: { text?: string; pinned?: boolean }) =>
+    call<Note>('update_note', id, changes.text ?? null, changes.pinned ?? null),
+  deleteNote: (id: string) => call<null>('delete_note', id),
+
+  listTracks: () => call<MusicLibrary>('list_tracks'),
+  getNowPlaying: () => call<NowPlayingState>('get_now_playing'),
+  controlNowPlaying: (command: MediaCommand, value?: number) =>
+    call<SystemMedia | null>('control_now_playing', command, value ?? null),
+
+  getQuickFolders: () => call<QuickFolder[]>('get_quick_folders'),
+  listDirectory: (path: string) => call<DirectoryListing>('list_directory', path),
+  searchFiles: (path: string, query: string) => call<SearchResult>('search_files', path, query),
+  openPath: (path: string) => call<null>('open_path', path),
+  revealPath: (path: string) => call<null>('reveal_path', path),
+
+  getDrives: () => call<Drive[]>('get_drives'),
+  startStorageScan: (path: string) => call<StorageStatus>('start_storage_scan', path),
+  cancelStorageScan: () => call<StorageStatus>('cancel_storage_scan'),
+  getStorageStatus: () => call<StorageStatus>('get_storage_status'),
+  getStorageFolder: (path: string) => call<StorageFolder>('get_storage_folder', path),
+
+  getSystemStats: (includeProcesses = false) => call<SystemStats>('get_system_stats', includeProcesses),
+};
+
+export function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : 'Algo deu errado.';
+}

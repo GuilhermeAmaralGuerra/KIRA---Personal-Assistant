@@ -1,0 +1,236 @@
+/** Backend simulado, usado apenas ao abrir a interface direto no navegador. */
+import type { BridgeResponse } from './api';
+import { emitLocal } from './events';
+import type { ChatMessage, ChatState, MemoryFileContent, Note, Reminder, Settings, SettingsPatch } from './types';
+
+let settings: Settings = {
+  user: { name: 'Visitante', accent: '#7c5cff', theme: 'dark', collapsed_display: 'clock', show_seconds: false, sounds: true, onboarded: false },
+  assistant: { auto_collapse: true, collapse_delay_ms: 1200, always_on_top: true, start_with_windows: false, global_hotkey: true },
+  music: { folder: 'C:\\Users\\voce\\Music', volume: 0.7, shuffle: false, repeat: 'off' },
+  ai: {
+    model: 'default', effort: 'default', memory_enabled: true, privacy_acknowledged: false,
+    always_allow: [], browser_visible: true, clipboard_history: true, extra_mcp_servers: '{}',
+  },
+};
+let notes: Note[] = [];
+
+const nowIso = () => new Date().toISOString();
+let chat: ChatState = { conversation_id: 'mock', messages: [], replying: false, live: null, rate_limit: null };
+// ?alerta=1 simula um lembrete que acabou de disparar (só no navegador).
+let reminders: Reminder[] = new URLSearchParams(window.location.search).has('alerta')
+  ? [{ id: 'demo', text: 'Reunião com o time de suporte', kind: 'lembrete', due: nowIso(), created_at: nowIso(), status: 'fired' }]
+  : [];
+const memoryFiles: Record<string, string> = {
+  'MEMORIA.md': '# Memória da KIRA\n\n## Arquivos\n- [perfil.md](perfil.md) — quem é o usuário\n\n## Fatos rápidos\n(nada ainda)\n',
+  'perfil.md': '# Perfil\n\n(nada ainda)\n',
+  'dados/rotinas.json': '{\n  "rotinas": [{ "nome": "Bom dia", "passos": [] }, { "nome": "Modo foco", "passos": [] }]\n}\n',
+};
+
+/** Comandos rápidos simulados (o real fica no Python). */
+function mockQuick(text: string): { tool: string; description: string } | null {
+  const t = text.trim().toLowerCase();
+  if (['pausar', 'play', 'próxima', 'proxima'].includes(t)) return { tool: 'musica_controlar', description: 'Controlar a música' };
+  if (/^volume \d+$/.test(t)) return { tool: 'volume', description: `Volume em ${t.split(' ')[1]}%` };
+  if (t.startsWith('abrir ')) return { tool: 'programa_abrir', description: `Abrir ${text.trim().slice(6)}` };
+  if (t.startsWith('tocar ')) return { tool: 'musica_tocar', description: `Tocar no YouTube Music: ${text.trim().slice(6)}` };
+  return null;
+}
+
+function memoryFile(path: string): MemoryFileContent {
+  const content = memoryFiles[path] ?? '';
+  return {
+    path,
+    name: path.split('/').pop() ?? path,
+    kind: path.endsWith('.json') ? 'json' : 'md',
+    size: content.length,
+    modified: nowIso(),
+    preview: content.replace(/^#.*$/gm, '').trim().slice(0, 120),
+    valid: true,
+    content,
+  };
+}
+
+/** Simula a KIRA respondendo aos pedaços, como o Python faz. */
+function simulateReply(text: string) {
+  const reply =
+    'Estou no **modo navegador** (dados simulados), então não falo com o Claude de verdade.\n\n' +
+    `Você disse: _${text}_\n\nAbra a KIRA pelo app para usar o seu Claude.`;
+  const parts = reply.match(/[\s\S]{1,12}/g) ?? [];
+  let index = 0;
+  const assistant: ChatMessage = { id: crypto.randomUUID(), role: 'assistant', content: '', created_at: nowIso(), status: 'ok', activity: [] };
+  chat = { ...chat, replying: true, live: assistant };
+  emitLocal('chat', { type: 'activity', label: 'Pensando' });
+  const timer = window.setInterval(() => {
+    if (index >= parts.length) {
+      window.clearInterval(timer);
+      const done = { ...assistant, content: reply };
+      chat = { ...chat, replying: false, live: null, messages: [...chat.messages, done] };
+      emitLocal('chat', { type: 'done', message: done, reconnect: false });
+      return;
+    }
+    emitLocal('chat', { type: 'delta', text: parts[index++] });
+  }, 60);
+}
+
+function merge<T>(base: T, patch: unknown): T {
+  if (!patch || typeof patch !== 'object') return base;
+  const result = { ...base } as Record<string, unknown>;
+  for (const [key, value] of Object.entries(patch)) {
+    const current = result[key];
+    result[key] = value && typeof value === 'object' && current && typeof current === 'object' ? merge(current, value) : value;
+  }
+  return result as T;
+}
+
+const handlers: Record<string, (...args: unknown[]) => unknown> = {
+  get_bootstrap: () => ({
+    settings,
+    app: {
+      name: 'KIRA',
+      assistant_name: 'KIRA',
+      version: 'dev',
+      data_dir: '(navegador)',
+      memory_dir: '(navegador)/memoria',
+      executable_name: 'KIRA.exe',
+      hotkey: 'Ctrl+Alt+K',
+      hotkey_active: false,
+      startup_supported: false,
+      island_sizes: { collapsed: [360, 48], peek: [760, 224], panel: [940, 600] },
+    },
+  }),
+  update_settings: (patch) => (settings = merge(settings, patch as SettingsPatch)),
+  get_claude_status: () => ({
+    installed: true,
+    version: 'simulado',
+    logged_in: true,
+    auth_method: 'claude.ai',
+    plan: 'pro',
+    install_command: 'irm https://claude.ai/install.ps1 | iex',
+    docs_url: 'https://code.claude.com/docs/en/setup',
+    checked_at: nowIso(),
+  }),
+  chat_state: () => chat,
+  chat_send: (text) => {
+    const user: ChatMessage = { id: crypto.randomUUID(), role: 'user', content: String(text), created_at: nowIso() };
+    chat = { ...chat, messages: [...chat.messages, user] };
+    window.setTimeout(() => simulateReply(String(text)), 0);
+    return { user, assistant: null };
+  },
+  chat_new: () => (chat = { conversation_id: 'mock', messages: [], replying: false, live: null, rate_limit: chat.rate_limit }),
+  chat_conversations: () =>
+    chat.messages.length ? [{ id: 'mock', title: chat.messages[0].content.slice(0, 60), updated_at: nowIso(), messages: chat.messages.length }] : [],
+  chat_open: () => chat,
+  chat_delete: () => (chat = { conversation_id: 'mock', messages: [], replying: false, live: null, rate_limit: null }),
+  attach_choose: () => [],
+  attach_save: (name) => `C:\\simulado\\anexos\\${String(name)}`,
+  action_decide: () => null,
+  tools_catalog: () => [
+    { name: 'tela_capturar', title: 'Ver a tela', risk: 'confirm' },
+    { name: 'area_transferencia', title: 'Área de transferência', risk: 'variable' },
+  ],
+  actions_log: () => [{ at: nowIso(), tool: 'programa_abrir', title: 'Abrir programa', label: 'Abrindo Spotify', status: 'done', detail: 'Spotify' }],
+  actions_log_clear: () => null,
+  permission_revoke: (tool) => {
+    settings = { ...settings, ai: { ...settings.ai, always_allow: settings.ai.always_allow.filter((t) => t !== tool) } };
+    return settings;
+  },
+  quick_preview: (text) => mockQuick(String(text)),
+  quick_run: (text) => {
+    const found = mockQuick(String(text));
+    if (!found) throw new Error('Não entendi esse comando rápido.');
+    return { description: found.description, summary: 'simulado', text: 'ok' };
+  },
+  reminders_list: () => reminders.filter((r) => r.status === 'pending' || r.status === 'fired'),
+  reminder_create: (text, when) => {
+    const reminder: Reminder = { id: crypto.randomUUID().slice(0, 8), text: String(text), kind: 'lembrete', due: String(when), created_at: nowIso(), status: 'pending' };
+    reminders = [...reminders, reminder];
+    return reminder;
+  },
+  reminder_cancel: (id) => (reminders = reminders.map((r) => (r.id === id ? { ...r, status: 'cancelled' } : r))).find((r) => r.id === id),
+  reminder_dismiss: (id) => (reminders = reminders.map((r) => (r.id === id ? { ...r, status: 'done' } : r))).find((r) => r.id === id),
+  reminder_snooze: (id) => reminders.find((r) => r.id === id),
+  routines: () => [{ nome: 'Bom dia', passos: 4 }, { nome: 'Modo foco', passos: 3 }],
+  browser_status: () => ({ available: true, browser: 'msedge', running: false, profile_dir: '(navegador)/.kira/navegador' }),
+  browser_close: () => null,
+  browser_clear: () => null,
+  clipboard_clear: () => null,
+  memory_summary: () => {
+    const files = Object.keys(memoryFiles).map((path) => {
+      const { content: _content, ...info } = memoryFile(path);
+      return info;
+    });
+    return { root: '(navegador)/memoria', files, total_size: files.reduce((sum, f) => sum + f.size, 0), updated_at: nowIso() };
+  },
+  memory_read: (path) => memoryFile(String(path)),
+  memory_write: (path, content) => {
+    memoryFiles[String(path)] = String(content);
+    return memoryFile(String(path));
+  },
+  memory_create: (path) => {
+    memoryFiles[String(path)] = String(path).endsWith('.json') ? '{}\n' : '# Nova nota\n\n';
+    return memoryFile(String(path));
+  },
+  memory_delete: (path) => {
+    delete memoryFiles[String(path)];
+    return null;
+  },
+  reset_settings: () => settings,
+  list_notes: () => notes,
+  create_note: (text) => {
+    const now = new Date().toISOString();
+    const note: Note = { id: crypto.randomUUID(), text: String(text), pinned: false, created_at: now, updated_at: now };
+    notes = [note, ...notes];
+    return note;
+  },
+  update_note: (id, text, pinned) => {
+    notes = notes.map((n) =>
+      n.id === id ? { ...n, text: (text as string) ?? n.text, pinned: (pinned as boolean) ?? n.pinned, updated_at: new Date().toISOString() } : n,
+    );
+    return notes.find((n) => n.id === id);
+  },
+  delete_note: (id) => {
+    notes = notes.filter((n) => n.id !== id);
+    return null;
+  },
+  list_tracks: () => ({ folder: settings.music.folder, exists: false, tracks: [] }),
+  get_now_playing: () => ({
+    available: true,
+    media: {
+      app_id: 'Spotify.exe',
+      source: 'Spotify',
+      title: 'Música de exemplo',
+      artist: 'Artista simulado',
+      album: '',
+      status: 'playing',
+      position: 42,
+      duration: 215,
+      can_play_pause: true,
+      can_next: true,
+      can_previous: true,
+      can_seek: true,
+      artwork: null,
+    },
+  }),
+  get_quick_folders: () => [],
+  get_drives: () => [{ path: 'C:\\', label: 'C:', total: 476e9, used: 290e9, free: 186e9, percent: 61 }],
+  get_storage_status: () => ({ status: 'idle', root: null, files: 0, bytes: 0, skipped: 0, elapsed_seconds: 0, error: null }),
+  list_directory: (path) => ({ path, parent: null, entries: [] }),
+  get_system_stats: () => ({
+    cpu: { percent: Math.round(Math.random() * 40), cores: 8 },
+    memory: { percent: 54, used: 8.6e9, total: 16e9 },
+    disk: { percent: 61, used: 290e9, total: 476e9 },
+    battery: { percent: 82, plugged: true },
+    uptime_seconds: 3 * 3600 + 25 * 60,
+    host: { name: 'navegador', os: 'Simulado' },
+    processes: [{ name: 'msedge.exe', memory: 812e6 }],
+  }),
+};
+
+export async function mockCall(method: string, args: unknown[]): Promise<BridgeResponse> {
+  const handler = handlers[method];
+  try {
+    return handler ? { ok: true, data: handler(...args) } : { ok: true, data: null };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : 'Erro simulado.' };
+  }
+}

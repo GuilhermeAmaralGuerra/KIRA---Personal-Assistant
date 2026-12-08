@@ -1,0 +1,386 @@
+"""Ponte JavaScript ↔ Python.
+
+Cada método público fica disponível no frontend como `window.pywebview.api.<metodo>()`.
+Aqui não há regra de negócio: apenas delegação aos services e respostas padronizadas.
+Atributos privados (com "_") não são expostos ao JavaScript.
+"""
+
+import logging
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from app import config
+from app.services import quick_commands
+from app.services.browser_service import BrowserService
+from app.services.chat_service import ChatService
+from app.services.clipboard_service import ClipboardService
+from app.services.files_service import FilesService
+from app.services.integrations import parse_extra_servers
+from app.services.memory_service import MemoryService
+from app.services.music_service import MusicService
+from app.services.notes_service import NotesService
+from app.services.now_playing_service import NowPlayingService
+from app.services.reminder_service import ReminderService, parse_when
+from app.services.settings_service import SettingsService
+from app.services.startup_service import StartupService
+from app.services.storage_service import StorageService
+from app.services.system_service import SystemService
+from app.services.tool_service import ToolService
+from app.utils import web
+from app.utils.attachments import save_attachment
+from app.utils.responses import failure, success
+from app.window.island import Island, island_sizes
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class Assistant:
+    """Peças do assistente com IA (chat, memória, ferramentas e o que elas usam)."""
+
+    chat: ChatService
+    memory: MemoryService
+    tools: ToolService
+    reminders: ReminderService
+    clipboard: ClipboardService
+    browser: BrowserService
+    set_hotkey: Callable[[bool], bool]  # liga/desliga o atalho global; devolve se está ativo
+    hotkey_active: Callable[[], bool]
+
+
+class Api:
+    def __init__(
+        self,
+        island: Island,
+        settings: SettingsService,
+        notes: NotesService,
+        music: MusicService,
+        now_playing: NowPlayingService,
+        files: FilesService,
+        storage: StorageService,
+        system: SystemService,
+        startup: StartupService,
+        assistant: Assistant,
+    ) -> None:
+        self._island = island
+        self._settings = settings
+        self._notes = notes
+        self._music = music
+        self._now_playing = now_playing
+        self._files = files
+        self._storage = storage
+        self._system = system
+        self._startup = startup
+        self._assistant = assistant
+        self._chat = assistant.chat
+        self._memory = assistant.memory
+        self._tools = assistant.tools
+
+    # ---- app / janela ---------------------------------------------------------------
+
+    def get_bootstrap(self) -> dict[str, Any]:
+        def load() -> dict[str, Any]:
+            settings = self._settings.get()
+            if self._startup.is_supported:  # o registro do Windows é a fonte da verdade
+                settings["assistant"]["start_with_windows"] = self._startup.is_enabled()
+            return {
+                "settings": settings,
+                "app": {
+                    "name": config.APP_NAME,
+                    "assistant_name": config.ASSISTANT_NAME,
+                    "version": config.APP_VERSION,
+                    "data_dir": str(config.DATA_DIR),
+                    "memory_dir": str(config.MEMORY_DIR),
+                    "executable_name": config.EXECUTABLE_NAME,
+                    "startup_supported": self._startup.is_supported,
+                    "island_sizes": island_sizes(),
+                    "hotkey": "Ctrl+Alt+K",
+                    "hotkey_active": self._assistant.hotkey_active(),
+                },
+            }
+
+        return self._handle(load)
+
+    def set_mode(self, mode: str) -> dict[str, Any]:
+        return self._handle(lambda: self._island.set_mode(mode))
+
+    def quit_app(self) -> dict[str, Any]:
+        return self._handle(self._island.quit)
+
+    def open_url(self, url: str) -> dict[str, Any]:
+        return self._handle(lambda: web.open_url(url))
+
+    # ---- configurações ----------------------------------------------------------------
+
+    def update_settings(self, patch: dict[str, Any]) -> dict[str, Any]:
+        def update() -> dict[str, Any]:
+            ai_patch = patch.get("ai") if isinstance(patch, dict) else None
+            if isinstance(ai_patch, dict) and "extra_mcp_servers" in ai_patch:
+                parse_extra_servers(str(ai_patch["extra_mcp_servers"]))  # recusa JSON inválido antes de salvar
+            previous = self._settings.get()
+            settings = self._settings.update(patch)
+            self._apply_side_effects(previous, settings)
+            return settings
+
+        return self._handle(update)
+
+    def reset_settings(self) -> dict[str, Any]:
+        def reset() -> dict[str, Any]:
+            previous = self._settings.get()
+            settings = self._settings.reset()
+            self._apply_side_effects(previous, settings)
+            return settings
+
+        return self._handle(reset)
+
+    def choose_music_folder(self) -> dict[str, Any]:
+        def choose() -> dict[str, Any] | None:
+            folder = self._island.choose_folder()
+            return self._settings.update({"music": {"folder": folder}}) if folder else None
+
+        return self._handle(choose)
+
+    # ---- Claude (conexão com o Claude Code do usuário) -----------------------------------
+
+    def get_claude_status(self, refresh: bool = False) -> dict[str, Any]:
+        return self._handle(lambda: self._chat.connection(refresh=bool(refresh)))
+
+    def open_claude_install(self) -> dict[str, Any]:
+        return self._handle(self._chat.open_install)
+
+    def open_claude_login(self, console: bool = False) -> dict[str, Any]:
+        return self._handle(lambda: self._chat.open_login(console=bool(console)))
+
+    def claude_logout(self) -> dict[str, Any]:
+        return self._handle(self._chat.logout)
+
+    # ---- chat ----------------------------------------------------------------------------
+
+    def chat_state(self) -> dict[str, Any]:
+        return self._handle(self._chat.state)
+
+    def chat_send(self, text: str, attachments: list[str] | None = None) -> dict[str, Any]:
+        return self._handle(lambda: self._chat.send(text, attachments))
+
+    def chat_stop(self) -> dict[str, Any]:
+        return self._handle(self._chat.stop)
+
+    def chat_new(self) -> dict[str, Any]:
+        return self._handle(self._chat.new_conversation)
+
+    def chat_conversations(self) -> dict[str, Any]:
+        return self._handle(self._chat.conversations)
+
+    def chat_open(self, conversation_id: str) -> dict[str, Any]:
+        return self._handle(lambda: self._chat.open_conversation(conversation_id))
+
+    def chat_delete(self, conversation_id: str) -> dict[str, Any]:
+        return self._handle(lambda: self._chat.delete_conversation(conversation_id))
+
+    def attach_choose(self) -> dict[str, Any]:
+        return self._handle(self._island.choose_files)
+
+    def attach_save(self, name: str, data_base64: str) -> dict[str, Any]:
+        return self._handle(lambda: save_attachment(config.ATTACHMENTS_DIR, name, data_base64))
+
+    # ---- ações das ferramentas (confirmações, permissões, registro) ------------------------
+
+    def action_decide(self, action_id: str, decision: str) -> dict[str, Any]:
+        return self._handle(lambda: self._tools.decide(action_id, decision))
+
+    def tools_catalog(self) -> dict[str, Any]:
+        return self._handle(self._tools.catalog)
+
+    def actions_log(self) -> dict[str, Any]:
+        return self._handle(self._tools.recent_log)
+
+    def actions_log_clear(self) -> dict[str, Any]:
+        return self._handle(self._tools.clear_log)
+
+    def permission_revoke(self, tool: str) -> dict[str, Any]:
+        def revoke() -> dict[str, Any]:
+            current = self._settings.get()["ai"]["always_allow"]
+            return self._settings.update({"ai": {"always_allow": [name for name in current if name != tool]}})
+
+        return self._handle(revoke)
+
+    # ---- comandos rápidos (sem passar pelo Claude) --------------------------------------------
+
+    def quick_preview(self, text: str) -> dict[str, Any]:
+        def preview() -> dict[str, Any] | None:
+            command = quick_commands.parse(text)
+            return {"tool": command.tool, "description": command.description} if command else None
+
+        return self._handle(preview)
+
+    def quick_run(self, text: str) -> dict[str, Any]:
+        def run() -> dict[str, Any]:
+            command = quick_commands.parse(text)
+            if command is None:
+                raise ValueError("Não entendi esse comando rápido.")
+            # O próprio usuário digitou o comando: não precisa de confirmação (e nada perigoso entra aqui).
+            outcome = self._tools.run(command.tool, command.arguments, confirm=False)
+            if outcome["status"] != "done":
+                raise ValueError(outcome["text"].removeprefix("Não deu certo: "))
+            action = outcome.get("action") or {}
+            return {"description": command.description, "summary": action.get("detail") or "", "text": outcome["text"]}
+
+        return self._handle(run)
+
+    # ---- lembretes --------------------------------------------------------------------------
+
+    def reminders_list(self) -> dict[str, Any]:
+        return self._handle(self._assistant.reminders.list_all)
+
+    def reminder_create(self, text: str, when: str) -> dict[str, Any]:
+        return self._handle(lambda: self._assistant.reminders.create(text, when=parse_when(when)))
+
+    def reminder_cancel(self, reminder_id: str) -> dict[str, Any]:
+        return self._handle(lambda: self._assistant.reminders.cancel(reminder_id))
+
+    def reminder_dismiss(self, reminder_id: str) -> dict[str, Any]:
+        return self._handle(lambda: self._assistant.reminders.dismiss(reminder_id))
+
+    def reminder_snooze(self, reminder_id: str, minutes: int = 5) -> dict[str, Any]:
+        return self._handle(lambda: self._assistant.reminders.snooze(reminder_id, int(minutes)))
+
+    # ---- rotinas, navegador, área de transferência ---------------------------------------------
+
+    def routines(self) -> dict[str, Any]:
+        return self._handle(self._memory.routines)
+
+    def browser_status(self) -> dict[str, Any]:
+        return self._handle(self._assistant.browser.status)
+
+    def browser_close(self) -> dict[str, Any]:
+        return self._handle(self._assistant.browser.close)
+
+    def browser_clear(self) -> dict[str, Any]:
+        return self._handle(self._assistant.browser.clear_profile)
+
+    def clipboard_clear(self) -> dict[str, Any]:
+        return self._handle(self._assistant.clipboard.clear)
+
+    # ---- memória -------------------------------------------------------------------------
+
+    def memory_summary(self) -> dict[str, Any]:
+        return self._handle(self._memory.summary)
+
+    def memory_read(self, path: str) -> dict[str, Any]:
+        return self._handle(lambda: self._memory.read(path))
+
+    def memory_write(self, path: str, content: str) -> dict[str, Any]:
+        return self._handle(lambda: self._memory.write(path, content))
+
+    def memory_create(self, path: str) -> dict[str, Any]:
+        return self._handle(lambda: self._memory.create(path))
+
+    def memory_delete(self, path: str) -> dict[str, Any]:
+        return self._handle(lambda: self._memory.delete(path))
+
+    def memory_clear(self) -> dict[str, Any]:
+        return self._handle(self._memory.clear)
+
+    def memory_open_folder(self) -> dict[str, Any]:
+        def open_folder() -> None:
+            self._memory.ensure_initialized()
+            self._files.open(str(self._memory.root))
+
+        return self._handle(open_folder)
+
+    # ---- notas -------------------------------------------------------------------------
+
+    def list_notes(self) -> dict[str, Any]:
+        return self._handle(self._notes.list_all)
+
+    def create_note(self, text: str) -> dict[str, Any]:
+        return self._handle(lambda: self._notes.create(text))
+
+    def update_note(self, note_id: str, text: str | None = None, pinned: bool | None = None) -> dict[str, Any]:
+        return self._handle(lambda: self._notes.update(note_id, text=text, pinned=pinned))
+
+    def delete_note(self, note_id: str) -> dict[str, Any]:
+        return self._handle(lambda: self._notes.delete(note_id))
+
+    # ---- músicas ------------------------------------------------------------------------
+
+    def list_tracks(self) -> dict[str, Any]:
+        return self._handle(lambda: self._music.list_tracks(self._settings.get()["music"]["folder"]))
+
+    # ---- tocando no PC (Spotify, YouTube Music, ...) -------------------------------------
+
+    def get_now_playing(self) -> dict[str, Any]:
+        return self._handle(
+            lambda: {"available": self._now_playing.available, "media": self._now_playing.current()}
+        )
+
+    def control_now_playing(self, command: str, value: float | None = None) -> dict[str, Any]:
+        return self._handle(lambda: self._now_playing.control(command, value))
+
+    # ---- arquivos -----------------------------------------------------------------------
+
+    def get_quick_folders(self) -> dict[str, Any]:
+        return self._handle(self._files.quick_folders)
+
+    def list_directory(self, path: str) -> dict[str, Any]:
+        return self._handle(lambda: self._files.list_directory(path))
+
+    def search_files(self, path: str, query: str) -> dict[str, Any]:
+        return self._handle(lambda: self._files.search(path, query))
+
+    def open_path(self, path: str) -> dict[str, Any]:
+        return self._handle(lambda: self._files.open(path))
+
+    def reveal_path(self, path: str) -> dict[str, Any]:
+        return self._handle(lambda: self._files.reveal(path))
+
+    # ---- armazenamento (onde está o espaço ocupado) --------------------------------------
+
+    def get_drives(self) -> dict[str, Any]:
+        return self._handle(self._storage.drives)
+
+    def start_storage_scan(self, path: str) -> dict[str, Any]:
+        return self._handle(lambda: self._storage.start_scan(path))
+
+    def cancel_storage_scan(self) -> dict[str, Any]:
+        return self._handle(self._storage.cancel_scan)
+
+    def get_storage_status(self) -> dict[str, Any]:
+        return self._handle(self._storage.status)
+
+    def get_storage_folder(self, path: str) -> dict[str, Any]:
+        return self._handle(lambda: self._storage.folder(path))
+
+    # ---- sistema ------------------------------------------------------------------------
+
+    def get_system_stats(self, include_processes: bool = False) -> dict[str, Any]:
+        return self._handle(lambda: self._system.snapshot(include_processes=bool(include_processes)))
+
+    # ---- internos -----------------------------------------------------------------------
+
+    def _apply_side_effects(self, previous: dict[str, Any], current: dict[str, Any]) -> None:
+        old, new = previous["assistant"], current["assistant"]
+        if old["always_on_top"] != new["always_on_top"]:
+            self._island.set_always_on_top(new["always_on_top"])
+        if old["global_hotkey"] != new["global_hotkey"]:
+            self._assistant.set_hotkey(new["global_hotkey"])
+        if previous["ai"]["browser_visible"] != current["ai"]["browser_visible"]:
+            self._assistant.browser.close()  # reabre no modo novo na próxima vez
+        if not current["ai"]["clipboard_history"]:
+            self._assistant.clipboard.clear()
+        if new["start_with_windows"] != self._startup.is_enabled() and self._startup.is_supported:
+            self._startup.set_enabled(new["start_with_windows"])
+        elif new["start_with_windows"] and not self._startup.is_supported:
+            self._settings.update({"assistant": {"start_with_windows": False}})
+            raise ValueError("Iniciar com o Windows está disponível apenas no executável.")
+
+    @staticmethod
+    def _handle(action: Callable[[], Any]) -> dict[str, Any]:
+        try:
+            return success(action())
+        except ValueError as error:
+            return failure(str(error))
+        except Exception:  # noqa: BLE001 - o frontend sempre recebe uma resposta
+            logger.exception("Erro na API")
+            return failure("Algo deu errado. Tente novamente.")

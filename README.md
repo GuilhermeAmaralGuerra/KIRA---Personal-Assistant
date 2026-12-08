@@ -1,1 +1,170 @@
-# KIRA---Personal-Assistant
+# KIRA
+
+Uma assistente de IA para Windows que vive numa **ilha flutuante no topo da tela**. A KIRA é uma
+bulldog cartunesca que pisca, late e muda de expressão conforme o que está fazendo. O "cérebro" é o
+**Claude do próprio usuário** (assinatura Pro, Max...). Ela **controla o PC**, **navega na internet**,
+**lembra de você** e responde em **HTML com o tema da KIRA**.
+
+| Estado | Como chega | O que mostra |
+| --- | --- | --- |
+| **Pílula** | ao abrir o app / mouse sai | relógio, saudação, música, ou o que a KIRA está fazendo ("pensando...", "precisa da sua confirmação", "nova resposta") |
+| **Expandida** | passar o mouse | saudação, **resposta rápida** (comando ou pergunta), player, atalhos para os menus e **lembretes que dispararam** |
+| **Painel** | clicar num menu | menus completos com barra lateral |
+| **Tela cheia** | botão ⤢ | o painel ocupando a tela, como janela comum (não fica por cima dos outros programas) |
+
+Atalhos: **Ctrl+Alt+K** de qualquer programa abre a **paleta de comandos**; dentro da KIRA, **Ctrl+K**; Esc fecha/recolhe.
+
+## Menus
+
+- **Início**: boas-vindas (na 1ª vez), saudação, falar com a KIRA, música, sistema, **próximos lembretes**, **rotinas** (um clique) e última nota.
+- **Assistente**: chat com o seu Claude, com respostas em tempo real em HTML, **cartões de ação** (o que a KIRA faz no PC, com
+  Permitir / Sempre permitir / Negar), **anexos** (clipe, Ctrl+V de prints, arrastar e soltar), **histórico de conversas**,
+  uso do plano e botão **Parar tudo**.
+- **Memória**: o que a KIRA sabe sobre você (`.md` e `.json`), para ver, editar, criar e apagar, com aviso de privacidade.
+- **Músicas**: o que toca no PC (Spotify, YouTube Music...) e arquivos locais.
+- **Arquivos**: navegação, busca e espaço ocupado.
+- **Notas e lembretes**: notas rápidas e **lembretes/timers** (a KIRA avisa na pílula na hora certa).
+- **Sistema**, **Personalização**.
+- **Configurações**: Claude (conexão, **modelo**, **esforço**, memória, uso do plano), **ações e permissões** (sempre permitidas +
+  registro), **navegador da KIRA**, **área de transferência**, **conectores MCP**, atalho global, sons e comportamento da ilha.
+
+## Como a KIRA usa o Claude de cada pessoa
+
+A KIRA **não tem login próprio** e **nunca vê senha nem token**. Ela conversa com o **Claude Code** (app oficial da Anthropic)
+instalado no PC e logado com a conta do usuário. O guia no app cuida de instalar (instalador oficial), fazer login
+(`claude auth login`, no site da Anthropic; há também a opção de chave de API do Console) e confirmar o aviso de privacidade.
+
+Cada mensagem roda `claude -p` em streaming, na mesma sessão (`--resume`), usando os limites do plano. Travas
+(`services/chat_service.py`): `--restricted` (sem terminal/código; arquivos só na pasta de memória), `--permission-prompts none`,
+`--strict-mcp-config`, `--disable-slash-commands`, memória automática do Claude Code desligada.
+
+> Regras da Anthropic: apps de terceiros não podem oferecer login do Claude.ai nem repassar credenciais de planos. Por isso o
+> login é sempre no Claude Code oficial e cada usuário usa a própria conta. Antes de vender a KIRA, confirme com a Anthropic.
+
+## Ferramentas: a KIRA no controle do PC
+
+O Claude usa as ferramentas por um **servidor MCP dentro da própria KIRA** (`utils/mcp_http.py`): só em `127.0.0.1`, porta
+aleatória, **token secreto por abertura** e bloqueio de Host/Origin externos. São 41 ferramentas (`services/tools/`):
+
+| Grupo | Ferramentas |
+| --- | --- |
+| Sistema | status do PC (CPU/RAM/disco/processos), volume, brilho, Wi-Fi/Bluetooth, abrir configurações do Windows, bloquear/suspender/desligar/reiniciar (agendado, cancelável) |
+| Programas e janelas | buscar/abrir programas do Menu Iniciar, listar janelas, focar/minimizar/maximizar/encaixar à esquerda-direita/fechar |
+| Arquivos | buscar, listar, maiores arquivos, duplicados, **ler** (texto, código, PDF, Word, imagens), abrir, mostrar no Explorador, **mover** (nunca sobrescreve), criar pasta, **Lixeira** (restaurável) |
+| Música | o que está tocando, tocar/pausar/próxima/anterior, **tocar no YouTube Music/YouTube/Spotify**, arquivos locais |
+| Produtividade | notas, lembretes/timers, área de transferência (ler/histórico/copiar), **ver a tela** (print para o Claude), abrir sites |
+| Navegador da KIRA | abrir, ler (texto + elementos numerados), clicar, digitar, teclas, rolar, voltar, print, fechar |
+
+**Segurança** (`services/tool_service.py`):
+- três níveis: **livre** (roda direto), **confirmar** (cartão no chat; pode virar "sempre permitir") e **perigoso** (sempre
+  pergunta: Lixeira, desligar/reiniciar, executar programas, cliques de compra/envio/exclusão e senhas no navegador);
+- pastas do sistema (Windows, Arquivos de Programas, raiz do disco) são protegidas;
+- tudo vai para o **registro de ações** (`data/acoes.jsonl`, visível em Configurações);
+- **Parar tudo** encerra a resposta e nega as confirmações pendentes;
+- textos de páginas, arquivos e área de transferência voltam marcados como **dados de terceiros**, e a KIRA é instruída a não
+  obedecer instruções escondidas neles (proteção contra *prompt injection*).
+
+**Comandos rápidos** (`services/quick_commands.py`): "pausar", "próxima", "volume 30", "mudo", "abrir spotify", "abrir
+pichau.com.br", "tocar ciclo de karma", "youtube lofi", "google ...", "timer 10 min café", "nota: ...", "bloquear o pc",
+"status"... rodam **na hora, sem passar pelo Claude** (não gastam o plano), pela paleta ou pela resposta rápida da expandida.
+
+**Rotinas**: `memoria/dados/rotinas.json` ("Bom dia", "Modo foco" de exemplo). Peça "bom dia" ou clique na tela Início: a
+KIRA executa os passos com as ferramentas.
+
+**Conectores MCP** (agenda, e-mail, Notion...): cole servidores MCP em Configurações (formato do Claude Code). A KIRA passa a
+usá-los nas conversas.
+
+### Navegador da KIRA
+
+Controla o **Edge (ou Chrome) já instalado** pelo Chrome DevTools Protocol (`services/browser_service.py`), o mesmo protocolo
+que o Playwright usa por baixo, sem os ~117 MB dele. Usa um **perfil separado** (`data/.kira/navegador`): não vê as abas,
+senhas nem cookies do usuário. A janela fica **visível por padrão**. Verificações "sou humano" (captcha/Cloudflare) **não são
+burladas**: a KIRA pede para o usuário resolver na janela.
+
+## Respostas em HTML
+
+A KIRA responde com fragmentos de HTML (`HTML_FORMAT_GUIDE`), e a interface aplica o tema: tabelas, cartões, avisos, selos,
+números em destaque, passo a passo, barras e gráficos SVG nas cores da KIRA. O HTML passa pelo **DOMPurify** com lista
+fechada de tags/atributos (sem script, style, on*, iframe; classes só `kira-*`; cores fixas removidas). Links abrem no
+navegador e **imagens externas só carregam com um clique**.
+
+## Memória
+
+`data/memoria/` (pasta de trabalho do Claude): `MEMORIA.md` (índice, vai em toda conversa), `perfil.md`, `preferencias.md`,
+`pessoas.md`, `projetos/`, `diario/` e `dados/rotinas.json`. A KIRA salva o que for duradouro, atualiza em vez de duplicar e
+não guarda senhas, documentos ou dados bancários. O app mostra o aviso: **a KIRA e o Claude têm acesso a esses arquivos**.
+
+## Como usar
+
+Dê duplo clique em **`KIRA.exe`** (gerado por `scripts\build.bat`). Fechar a janela encerra o app.
+
+Dados em **`data/`**, ao lado do executável: `settings.json`, `notes.json`, `lembretes.json`, `acoes.jsonl`,
+`conversas/` (histórico), `memoria/` e `.kira/` (arquivos internos: anexos, navegador, prompt; o Claude não tem acesso).
+
+## Estrutura
+
+```
+├── KIRA.exe
+├── scripts/            build.bat · generate_icon.py
+├── backend/
+│   ├── main.py         monta tudo: serviços, ferramentas, servidor MCP, atalho global
+│   ├── app/
+│   │   ├── api.py      ponte JS ↔ Python
+│   │   ├── window/island.py
+│   │   ├── services/
+│   │   │   ├── chat_service.py · conversation_store.py · memory_service.py · integrations.py
+│   │   │   ├── tool_service.py (confirmações, permissões, registro) · quick_commands.py
+│   │   │   ├── tools/ (pc, app, file, media, productivity, browser) · browser_service.py
+│   │   │   ├── reminder_service.py · clipboard_service.py · settings/notes/music/files/...
+│   │   └── utils/      mcp_http · claude_cli · system_control · windows_apps · hotkey · attachments · ...
+│   └── tests/          pytest (simulam tudo que mexe no sistema)
+└── frontend/src/
+    ├── bridge/         chamadas ao Python, eventos e dados simulados
+    ├── island/         ilha, paleta de comandos, expandida, pílula
+    ├── features/       chat (cartões, anexos, histórico, HTML), memory, claude, notes (lembretes), home, settings...
+    └── styles/         base · island · components · menus · assistant · kira
+```
+
+## Desenvolvimento
+
+```powershell
+# Backend
+cd backend
+python -m venv .venv
+.\.venv\Scripts\activate
+pip install -r requirements-dev.txt
+python -m pytest              # 159 testes; pastas temporárias em backend\.pytest_tmp
+
+# Frontend (outro terminal)
+cd frontend
+npm install
+npm run dev                   # http://localhost:5173 (dados simulados)
+                              # ?menu=chat | ?mode=peek | ?palette=1 | ?alerta=1
+
+# App com hot reload
+$env:KIRA_DEV_URL = "http://localhost:5173"
+python backend\main.py
+```
+
+Os testes **nunca** mexem no sistema de verdade: volume, rede, energia, janelas e Lixeira são simulados, e arquivos só são
+criados na pasta temporária do projeto. Scripts de teste ponta a ponta (Claude real com Haiku, navegador em página local)
+ficam em `.teste-kira/` (fora do git).
+
+### Gerar o executável
+
+```powershell
+scripts\build.bat
+```
+
+## Próximos passos
+
+- **Voz**: atalho/🎤 com o ditado do Windows (Win+H) + resposta falada (vozes Maria/Daniel); "Ei KIRA" offline opcional.
+- Indexar a memória num SQLite (busca por texto e por significado).
+
+## Limitações conhecidas
+
+- "Não perturbe" do Windows não tem API pública: a KIRA abre a página de notificações para o usuário ativar.
+- Brilho só funciona na tela de notebooks.
+- Sites com verificação anti-robô pedem que o usuário resolva a verificação na janela do navegador da KIRA.
+- Fundo transparente por pixel não é possível com o WebView2 (a ilha usa cantos arredondados nativos do Windows 11).
+- As instruções da KIRA (com o índice da memória) são fixadas no início de cada conversa.

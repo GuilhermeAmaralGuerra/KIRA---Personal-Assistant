@@ -1,0 +1,262 @@
+"""Memória da KIRA: uma pasta com arquivos .md (conhecimento) e .json (dados estruturados).
+
+A pasta é o diretório de trabalho do Claude durante as conversas: ele lê e atualiza os
+arquivos com as próprias ferramentas de arquivo, confinadas a esta pasta. O índice
+(MEMORIA.md) vai junto em toda conversa; os demais arquivos são lidos quando necessário.
+
+O usuário também vê, edita e apaga tudo pelo menu "Memória".
+"""
+
+import json
+import shutil
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+INDEX_FILE = "MEMORIA.md"
+
+# Rotinas: o usuário pede "bom dia" / "modo foco" e a KIRA executa os passos com as ferramentas.
+ROUTINES_TEMPLATE = {
+    "_formato": "Lista de rotinas: {nome, gatilhos[] (frases que ativam), passos[] (em português, a KIRA executa com as ferramentas)}",
+    "rotinas": [
+        {
+            "nome": "Bom dia",
+            "gatilhos": ["bom dia", "começar o dia"],
+            "passos": [
+                "Dizer bom dia e a data de hoje",
+                "Pesquisar a previsão do tempo da cidade do usuário (se souber; senão, perguntar e guardar no perfil)",
+                "Listar os lembretes de hoje",
+                "Perguntar se quer ouvir alguma música",
+            ],
+        },
+        {
+            "nome": "Modo foco",
+            "gatilhos": ["modo foco", "hora de focar"],
+            "passos": [
+                "Abrir as configurações de notificações para o usuário ativar o 'não perturbe'",
+                "Criar um timer de 50 minutos chamado 'Pausa para descansar'",
+                "Tocar uma música calma para concentração no YouTube Music",
+            ],
+        },
+    ],
+}
+ALLOWED_SUFFIXES = (".md", ".json")
+MAX_FILE_BYTES = 64 * 1024
+MAX_FILES_LISTED = 500
+INDEX_PROMPT_LIMIT = 6000
+PREVIEW_LENGTH = 140
+
+TEMPLATES: dict[str, str] = {
+    INDEX_FILE: """# Memória da KIRA
+
+Índice do que a KIRA sabe sobre você. Este arquivo vai junto em toda conversa: mantenha-o curto
+(uma linha por arquivo ou fato importante). Os detalhes ficam nos outros arquivos.
+
+## Arquivos
+- [perfil.md](perfil.md) — quem é o usuário: nome, trabalho, como gosta de ser chamado
+- [preferencias.md](preferencias.md) — gostos e jeito de trabalhar (músicas, apps, estilo de resposta)
+- [pessoas.md](pessoas.md) — pessoas importantes e quem são
+- [dados/rotinas.json](dados/rotinas.json) — rotinas ("bom dia", "modo foco"...) que a KIRA executa
+- projetos/ — um arquivo por assunto recorrente
+- diario/ — um resumo por dia de conversa (AAAA-MM-DD.md)
+
+## Fatos rápidos
+(nada ainda)
+""",
+    "perfil.md": "# Perfil\n\n(nada ainda)\n",
+    "preferencias.md": "# Preferências\n\n(nada ainda)\n",
+    "pessoas.md": "# Pessoas\n\n(nada ainda)\n",
+    "dados/rotinas.json": json.dumps(ROUTINES_TEMPLATE, ensure_ascii=False, indent=2) + "\n",
+}
+
+# Arquivos-modelo antigos: se continuarem exatamente iguais ao modelo, são atualizados.
+LEGACY_TEMPLATES = {
+    "dados/rotinas.json": json.dumps(
+        {"_formato": "Lista de rotinas: {nome, quando, passos[], observacoes}", "rotinas": []}, ensure_ascii=False, indent=2
+    ) + "\n",
+    "dados/lembretes.json": json.dumps(
+        {
+            "_formato": "Lista de lembretes: {texto, quando (AAAA-MM-DD ou AAAA-MM-DDTHH:MM, opcional), feito, criado_em}",
+            "lembretes": [],
+        },
+        ensure_ascii=False,
+        indent=2,
+    ) + "\n",
+}
+LEGACY_INDEX_LINE = "- [dados/lembretes.json](dados/lembretes.json) — coisas que o usuário pediu para lembrar (estruturado)\n"
+FOLDERS = ("projetos", "diario", "dados")
+
+
+class MemoryService:
+    def __init__(self, root: Path) -> None:
+        # Caminho completo: no Windows, nomes curtos (ex.: TEKNIS~1) quebram comparações e o
+        # Claude Code bloqueia o acesso a pastas escritas nesse formato.
+        self._root = root.resolve()
+
+    @property
+    def root(self) -> Path:
+        return self._root
+
+    def ensure_initialized(self) -> None:
+        """Cria a pasta e os modelos que faltarem (nunca sobrescreve o que existe)."""
+        self._root.mkdir(parents=True, exist_ok=True)
+        for folder in FOLDERS:
+            (self._root / folder).mkdir(exist_ok=True)
+        self._upgrade_legacy_templates()
+        for relative, content in TEMPLATES.items():
+            path = self._root / relative
+            if not path.exists():
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(content, encoding="utf-8")
+
+    def routines(self) -> list[dict[str, Any]]:
+        """Rotinas de dados/rotinas.json (para os atalhos da tela inicial)."""
+        self.ensure_initialized()
+        try:
+            data = json.loads((self._root / "dados" / "rotinas.json").read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return []
+        items = data.get("rotinas") if isinstance(data, dict) else None
+        return [
+            {"nome": str(r["nome"])[:60], "passos": len(r.get("passos") or [])}
+            for r in (items or [])
+            if isinstance(r, dict) and isinstance(r.get("nome"), str) and r["nome"].strip()
+        ][:12]
+
+    def _upgrade_legacy_templates(self) -> None:
+        """Atualiza modelos antigos que o usuário/KIRA nunca alteraram (sem tocar no que mudou)."""
+        for relative, old in LEGACY_TEMPLATES.items():
+            path = self._root / relative
+            try:
+                if path.is_file() and path.read_text(encoding="utf-8") == old:
+                    path.unlink()  # rotinas.json volta pelo modelo novo; lembretes.json saiu (há o menu Lembretes)
+            except OSError:
+                continue
+        index = self._root / INDEX_FILE
+        try:
+            text = index.read_text(encoding="utf-8") if index.is_file() else ""
+            if LEGACY_INDEX_LINE in text:
+                index.write_text(text.replace(LEGACY_INDEX_LINE, ""), encoding="utf-8")
+        except OSError:
+            pass
+
+    # ---- leitura -----------------------------------------------------------------------
+
+    def summary(self) -> dict[str, Any]:
+        self.ensure_initialized()
+        files = []
+        for path in sorted(self._root.rglob("*")):
+            if len(files) >= MAX_FILES_LISTED:
+                break
+            if not path.is_file() or path.suffix.lower() not in ALLOWED_SUFFIXES:
+                continue
+            files.append(self._describe(path))
+        # Índice primeiro; depois por pasta/nome.
+        files.sort(key=lambda f: (f["path"] != INDEX_FILE, f["path"].count("/"), f["path"].lower()))
+        return {
+            "root": str(self._root),
+            "files": files,
+            "total_size": sum(f["size"] for f in files),
+            "updated_at": max((f["modified"] for f in files), default=None),
+        }
+
+    def read(self, relative: str) -> dict[str, Any]:
+        path = self._resolve(relative, must_exist=True)
+        return {**self._describe(path), "content": path.read_text(encoding="utf-8", errors="replace")}
+
+    def index_for_prompt(self) -> str:
+        """O índice que vai junto em toda conversa (cortado para não gastar o limite do plano)."""
+        self.ensure_initialized()
+        text = (self._root / INDEX_FILE).read_text(encoding="utf-8", errors="replace").strip()
+        if len(text) > INDEX_PROMPT_LIMIT:
+            text = text[:INDEX_PROMPT_LIMIT] + "\n\n[... índice cortado: está grande demais, resuma-o ...]"
+        return text
+
+    # ---- escrita (pelo usuário, no menu Memória) -------------------------------------------
+
+    def write(self, relative: str, content: str) -> dict[str, Any]:
+        path = self._resolve(relative, must_exist=False)
+        content = content if isinstance(content, str) else ""
+        if len(content.encode("utf-8")) > MAX_FILE_BYTES:
+            raise ValueError("O arquivo pode ter no máximo 64 KB.")
+        if path.suffix.lower() == ".json":
+            try:
+                json.loads(content)
+            except json.JSONDecodeError as error:
+                raise ValueError(f"JSON inválido (linha {error.lineno}, coluna {error.colno}).") from None
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+        return self.read(relative)
+
+    def create(self, relative: str) -> dict[str, Any]:
+        path = self._resolve(relative, must_exist=False)
+        if path.exists():
+            raise ValueError("Já existe um arquivo com esse nome.")
+        title = path.stem.replace("-", " ").replace("_", " ").strip().capitalize() or "Nota"
+        initial = "{}\n" if path.suffix.lower() == ".json" else f"# {title}\n\n"
+        return self.write(relative, initial)
+
+    def delete(self, relative: str) -> None:
+        path = self._resolve(relative, must_exist=True)
+        path.unlink()
+        if relative.replace("\\", "/") in TEMPLATES:
+            self.ensure_initialized()  # arquivos-base voltam vazios
+
+    def clear(self) -> None:
+        """Apaga toda a memória e recomeça dos modelos."""
+        if self._root.exists():
+            shutil.rmtree(self._root)
+        self.ensure_initialized()
+
+    # ---- internos ----------------------------------------------------------------------
+
+    def _resolve(self, relative: str, must_exist: bool) -> Path:
+        """Caminho seguro dentro da pasta de memória (bloqueia '..', absolutos e outros tipos)."""
+        self.ensure_initialized()
+        if not isinstance(relative, str) or not relative.strip():
+            raise ValueError("Informe o nome do arquivo.")
+        cleaned = relative.strip().replace("\\", "/")
+        candidate = Path(cleaned)
+        if candidate.is_absolute() or candidate.drive or any(part in ("..", "") for part in cleaned.split("/")):
+            raise ValueError("Caminho inválido.")
+        path = (self._root / candidate).resolve()
+        root = self._root.resolve()
+        if root not in path.parents:
+            raise ValueError("O arquivo precisa ficar dentro da pasta de memória.")
+        if path.suffix.lower() not in ALLOWED_SUFFIXES:
+            raise ValueError("Use arquivos .md ou .json.")
+        if must_exist and not path.is_file():
+            raise ValueError("Arquivo não encontrado.")
+        return path
+
+    def _describe(self, path: Path) -> dict[str, Any]:
+        stat = path.stat()
+        relative = path.relative_to(self._root).as_posix()
+        kind = "json" if path.suffix.lower() == ".json" else "md"
+        info: dict[str, Any] = {
+            "path": relative,
+            "name": path.name,
+            "kind": kind,
+            "size": stat.st_size,
+            "modified": datetime.fromtimestamp(stat.st_mtime).astimezone().isoformat(timespec="seconds"),
+            "preview": "",
+            "valid": True,
+        }
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return info
+        if kind == "json":
+            try:
+                json.loads(text)
+            except json.JSONDecodeError:
+                info["valid"] = False
+        info["preview"] = _preview(text)
+        return info
+
+
+def _preview(text: str) -> str:
+    lines = [line.strip() for line in text.splitlines()]
+    meaningful = [line for line in lines if line and not line.startswith("#") and line not in ("{", "}", "[", "]")]
+    joined = " ".join(meaningful)
+    return joined[:PREVIEW_LENGTH] + ("…" if len(joined) > PREVIEW_LENGTH else "")
