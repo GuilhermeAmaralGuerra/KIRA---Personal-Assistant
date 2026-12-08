@@ -139,7 +139,16 @@ class Island:
         """Leva a ilha para outra tela, mantendo o modo atual."""
         self._display = display
         if self._running:
+            # Antes de mover: o painel em tela cheia precisa já ter o tamanho da tela nova,
+            # senão continua com o da anterior e fica cortado (ou sobra espaço).
+            self.emit("island", {"fullscreen_size": self.fullscreen_size()})
             self._animate_to(self._target_rect(self._mode))
+
+    def fullscreen_size(self) -> list[int]:
+        """Tamanho da área útil da tela escolhida, em pixels CSS (o que o painel em tela cheia ocupa)."""
+        work_area = self._work_area()
+        scale = win32.get_dpi_scale(self._hwnd) or 1.0
+        return [round(work_area.width / scale), round(work_area.height / scale)]
 
     def emit(self, channel: str, payload: Any) -> None:
         """Envia um evento ao frontend (ex.: pedaços da resposta da KIRA chegando)."""

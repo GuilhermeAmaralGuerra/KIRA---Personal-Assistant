@@ -156,6 +156,19 @@ export function IslandProvider({ children }: { children: ReactNode }) {
   }, []);
   const closePalette = useCallback(() => setPaletteOpen(false), []);
 
+  // A ilha mudou de tela: o painel em tela cheia passa a ter o tamanho da tela nova.
+  useEffect(
+    () =>
+      onChannel<{ fullscreen_size?: [number, number] }>('island', (event) => {
+        if (!event.fullscreen_size) return;
+        const [width, height] = event.fullscreen_size;
+        const root = document.documentElement.style;
+        root.setProperty('--island-fullscreen-w', `${width}px`);
+        root.setProperty('--island-fullscreen-h', `${height}px`);
+      }),
+    [],
+  );
+
   // Atalho global (Ctrl+Alt+K, vindo do Python) abre a paleta.
   useEffect(
     () =>

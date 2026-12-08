@@ -138,3 +138,26 @@ def test_get_displays_reports_current_screen(settings, monkeypatch):
 
     assert data["current"] == SECOND.device
     assert len(data["displays"]) == 2
+
+
+def test_set_display_sends_new_fullscreen_size_before_moving(fake_screens):
+    """Bug: indo de uma tela grande para uma menor em tela cheia, o painel ficava com o tamanho antigo."""
+    island = Island("KIRA", "index.html", "#000", always_on_top=True, display=SECOND.device)
+    calls = []
+    island.emit = lambda channel, payload: calls.append(("emit", channel, payload))
+    island._animate_to = lambda rect: calls.append(("move", rect))
+    island._running = True
+    island._mode = IslandMode.FULLSCREEN
+
+    island.set_display(PRIMARY.device)
+
+    assert calls[0] == ("emit", "island", {"fullscreen_size": [1920, 1040]})
+    assert calls[1] == ("move", PRIMARY.work_area)
+
+
+def test_fullscreen_size_is_in_css_pixels(monkeypatch):
+    monkeypatch.setattr(island_module.win32, "list_monitors", lambda: MONITORS)
+    monkeypatch.setattr(island_module.win32, "get_dpi_scale", lambda hwnd: 1.25)
+    island = Island("KIRA", "index.html", "#000", always_on_top=True, display=SECOND.device)
+
+    assert island.fullscreen_size() == [2048, 1152]  # 2560x1440 físicos a 125%
