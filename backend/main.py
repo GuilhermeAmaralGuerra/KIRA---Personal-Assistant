@@ -77,6 +77,7 @@ def main() -> None:
         background_color=config.THEME_BACKGROUNDS[settings["user"]["theme"]],
         always_on_top=settings["assistant"]["always_on_top"],
         icon=str(config.ICON_FILE) if config.ICON_FILE.exists() else None,
+        display=settings["assistant"]["display"],
     )
 
     notes = NotesService(JsonStore(config.NOTES_FILE, list))

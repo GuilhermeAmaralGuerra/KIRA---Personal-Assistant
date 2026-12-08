@@ -23,7 +23,7 @@ from typing import Any
 import webview
 
 from app.utils import win32
-from app.utils.win32 import Rect
+from app.utils.win32 import Monitor, Rect
 
 
 class IslandMode(str, Enum):
@@ -49,13 +49,43 @@ def island_sizes() -> dict[str, list[int]]:
     return {mode.value: list(size) for mode, size in MODE_SIZES.items()}
 
 
+def pick_monitor(monitors: list[Monitor], device: str) -> Monitor | None:
+    """A tela escolhida pelo usuário; se ela não estiver conectada (ou nenhuma foi escolhida), a principal."""
+    chosen = next((monitor for monitor in monitors if device and monitor.device == device), None)
+    return chosen or next((monitor for monitor in monitors if monitor.primary), None) or next(iter(monitors), None)
+
+
+def display_options(monitors: list[Monitor], device: str) -> dict[str, Any]:
+    """Telas para o menu de configurações, numeradas da esquerda para a direita."""
+    current = pick_monitor(monitors, device)
+    displays = [
+        {
+            "id": monitor.device,
+            "label": f"Tela {number}" + (" (principal)" if monitor.primary else ""),
+            "width": monitor.bounds.width,
+            "height": monitor.bounds.height,
+            "primary": monitor.primary,
+        }
+        for number, monitor in enumerate(monitors, start=1)
+    ]
+    return {
+        "displays": displays,
+        "current": current.device if current else "",
+        # A tela salva foi desconectada: a KIRA está na principal até ela voltar.
+        "saved_missing": bool(device) and all(monitor.device != device for monitor in monitors),
+    }
+
+
 class Island:
-    def __init__(self, title: str, url: str, background_color: str, always_on_top: bool, icon: str | None = None) -> None:
+    def __init__(
+        self, title: str, url: str, background_color: str, always_on_top: bool, icon: str | None = None, display: str = ""
+    ) -> None:
         self._title = title
         self._url = url
         self._icon = icon
         self._background_color = background_color
         self._always_on_top = always_on_top
+        self._display = display  # tela escolhida ("" = a principal)
         self._mode = IslandMode.COLLAPSED
         self._hwnd = 0
         self._window: webview.Window | None = None
@@ -104,6 +134,12 @@ class Island:
     def set_always_on_top(self, enabled: bool) -> None:
         self._always_on_top = enabled
         self._apply_on_top()
+
+    def set_display(self, display: str) -> None:
+        """Leva a ilha para outra tela, mantendo o modo atual."""
+        self._display = display
+        if self._running:
+            self._animate_to(self._target_rect(self._mode))
 
     def emit(self, channel: str, payload: Any) -> None:
         """Envia um evento ao frontend (ex.: pedaços da resposta da KIRA chegando)."""
@@ -158,8 +194,12 @@ class Island:
             time.sleep(0.05)
         raise RuntimeError("Não foi possível localizar a janela da ilha.")
 
+    def _work_area(self) -> Rect:
+        monitor = pick_monitor(win32.list_monitors(), self._display)
+        return monitor.work_area if monitor else win32.get_work_area()
+
     def _target_rect(self, mode: IslandMode) -> Rect:
-        work_area = win32.get_work_area()
+        work_area = self._work_area()
         if mode == IslandMode.FULLSCREEN:
             return work_area
         scale = win32.get_dpi_scale(self._hwnd)

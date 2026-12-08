@@ -24,6 +24,8 @@ export interface Settings {
     always_on_top: boolean;
     start_with_windows: boolean;
     global_hotkey: boolean;
+    /** Tela onde a ilha fica (ex.: \\.\DISPLAY2); "" = a tela principal. */
+    display: string;
   };
   music: {
     folder: string;
@@ -44,6 +46,23 @@ export interface Settings {
     /** Conectores MCP extras (JSON). */
     extra_mcp_servers: string;
   };
+}
+
+/** Uma tela conectada ao PC. */
+export interface DisplayInfo {
+  id: string;
+  label: string;
+  width: number;
+  height: number;
+  primary: boolean;
+}
+
+export interface DisplayOptions {
+  displays: DisplayInfo[];
+  /** A tela onde a ilha está agora. */
+  current: string;
+  /** A tela escolhida foi desconectada (a ilha está na principal até ela voltar). */
+  saved_missing: boolean;
 }
 
 export type DeepPartial<T> = { [K in keyof T]?: T[K] extends object ? DeepPartial<T[K]> : T[K] };

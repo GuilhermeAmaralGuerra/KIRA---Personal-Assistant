@@ -12,6 +12,7 @@ import { isConnected, useChat } from '../chat/ChatProvider';
 import { ClaudeSetup, planName } from '../claude/ClaudeSetup';
 import { UsageMeter } from '../claude/UsageMeter';
 import { AssistantSettings } from './AssistantSettings';
+import { DisplaySetting } from './DisplaySetting';
 import { useMusic } from '../music/MusicProvider';
 
 const MODEL_OPTIONS: readonly { value: AiModel; label: string }[] = [
@@ -143,6 +144,7 @@ export function SettingsMenu() {
       {connected && <AssistantSettings />}
 
       <Section title="Comportamento da ilha">
+        <DisplaySetting />
         <SettingRow label="Recolher automaticamente" description="Volta para a pílula quando o mouse sai do painel.">
           <Toggle label="Recolher automaticamente" checked={assistant.auto_collapse} onChange={(auto_collapse) => void update({ assistant: { auto_collapse } })} />
         </SettingRow>

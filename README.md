@@ -26,7 +26,7 @@ Atalhos: **Ctrl+Alt+K** de qualquer programa abre a **paleta de comandos**; dent
 - **Notas e lembretes**: notas rápidas e **lembretes/timers** (a KIRA avisa na pílula na hora certa).
 - **Sistema**, **Personalização**.
 - **Configurações**: Claude (conexão, **modelo**, **esforço**, memória, uso do plano), **ações e permissões** (sempre permitidas +
-  registro), **navegador da KIRA**, **área de transferência**, **conectores MCP**, atalho global, sons e comportamento da ilha.
+  registro), **navegador da KIRA**, **área de transferência**, **conectores MCP**, atalho global, sons e comportamento da ilha, incluindo **em qual tela (monitor) ela fica** (a escolha fica salva; se a tela for desconectada, a ilha vai para a principal).
 
 ## Como a KIRA usa o Claude de cada pessoa
 

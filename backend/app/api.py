@@ -27,10 +27,10 @@ from app.services.startup_service import StartupService
 from app.services.storage_service import StorageService
 from app.services.system_service import SystemService
 from app.services.tool_service import ToolService
-from app.utils import web
+from app.utils import web, win32
 from app.utils.attachments import save_attachment
 from app.utils.responses import failure, success
-from app.window.island import Island, island_sizes
+from app.window.island import Island, display_options, island_sizes
 
 logger = logging.getLogger(__name__)
 
@@ -104,6 +104,10 @@ class Api:
 
     def set_mode(self, mode: str) -> dict[str, Any]:
         return self._handle(lambda: self._island.set_mode(mode))
+
+    def get_displays(self) -> dict[str, Any]:
+        """Telas conectadas, para escolher onde a ilha fica."""
+        return self._handle(lambda: display_options(win32.list_monitors(), self._settings.get()["assistant"]["display"]))
 
     def quit_app(self) -> dict[str, Any]:
         return self._handle(self._island.quit)
@@ -363,6 +367,8 @@ class Api:
         old, new = previous["assistant"], current["assistant"]
         if old["always_on_top"] != new["always_on_top"]:
             self._island.set_always_on_top(new["always_on_top"])
+        if old["display"] != new["display"]:
+            self._island.set_display(new["display"])
         if old["global_hotkey"] != new["global_hotkey"]:
             self._assistant.set_hotkey(new["global_hotkey"])
         if previous["ai"]["browser_visible"] != current["ai"]["browser_visible"]:

@@ -5,7 +5,7 @@ import type { ChatMessage, ChatState, MemoryFileContent, Note, Reminder, Setting
 
 let settings: Settings = {
   user: { name: 'Visitante', accent: '#7c5cff', theme: 'dark', collapsed_display: 'clock', show_seconds: false, sounds: true, onboarded: false },
-  assistant: { auto_collapse: true, collapse_delay_ms: 1200, always_on_top: true, start_with_windows: false, global_hotkey: true },
+  assistant: { auto_collapse: true, collapse_delay_ms: 1200, always_on_top: true, start_with_windows: false, global_hotkey: true, display: '' },
   music: { folder: 'C:\\Users\\voce\\Music', volume: 0.7, shuffle: false, repeat: 'off' },
   ai: {
     model: 'default', effort: 'default', memory_enabled: true, privacy_acknowledged: false,
@@ -215,6 +215,14 @@ const handlers: Record<string, (...args: unknown[]) => unknown> = {
   get_drives: () => [{ path: 'C:\\', label: 'C:', total: 476e9, used: 290e9, free: 186e9, percent: 61 }],
   get_storage_status: () => ({ status: 'idle', root: null, files: 0, bytes: 0, skipped: 0, elapsed_seconds: 0, error: null }),
   list_directory: (path) => ({ path, parent: null, entries: [] }),
+  get_displays: () => ({
+    displays: [
+      { id: '\\\\.\\DISPLAY1', label: 'Tela 1 (principal)', width: 1920, height: 1080, primary: true },
+      { id: '\\\\.\\DISPLAY2', label: 'Tela 2', width: 2560, height: 1440, primary: false },
+    ],
+    current: settings.assistant.display || '\\\\.\\DISPLAY1',
+    saved_missing: false,
+  }),
   get_system_stats: () => ({
     cpu: { percent: Math.round(Math.random() * 40), cores: 8 },
     memory: { percent: 54, used: 8.6e9, total: 16e9 },

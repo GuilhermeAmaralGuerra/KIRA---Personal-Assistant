@@ -17,6 +17,7 @@ import type {
   Routine,
   ToolInfo,
   DirectoryListing,
+  DisplayOptions,
   Drive,
   IslandMode,
   MediaCommand,
@@ -67,6 +68,7 @@ export const bridge = {
   getBootstrap: () => call<Bootstrap>('get_bootstrap'),
   setMode: (mode: IslandMode) => call<null>('set_mode', mode),
   quitApp: () => call<null>('quit_app'),
+  getDisplays: () => call<DisplayOptions>('get_displays'),
   openUrl: (url: string) => call<null>('open_url', url),
 
   getClaudeStatus: (refresh = false) => call<ClaudeStatus>('get_claude_status', refresh),

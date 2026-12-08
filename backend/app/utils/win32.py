@@ -23,8 +23,24 @@ DWMWA_WINDOW_CORNER_PREFERENCE = 33
 DWMWCP_DONOTROUND = 1
 DWMWCP_ROUND = 2
 ERROR_ALREADY_EXISTS = 183
+MONITORINFOF_PRIMARY = 0x1
 
 _WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+_MONITORENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HMONITOR, wintypes.HDC, ctypes.POINTER(wintypes.RECT), wintypes.LPARAM)
+
+
+class _MONITORINFOEXW(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", wintypes.DWORD),
+        ("rcMonitor", wintypes.RECT),
+        ("rcWork", wintypes.RECT),
+        ("dwFlags", wintypes.DWORD),
+        ("szDevice", wintypes.WCHAR * 32),
+    ]
+
+
+user32.EnumDisplayMonitors.argtypes = [wintypes.HDC, ctypes.c_void_p, _MONITORENUMPROC, wintypes.LPARAM]
+user32.GetMonitorInfoW.argtypes = [wintypes.HMONITOR, ctypes.POINTER(_MONITORINFOEXW)]
 _single_instance_handle: int | None = None
 
 
@@ -45,6 +61,16 @@ class Rect:
 
     def contains(self, x: int, y: int) -> bool:
         return self.left <= x < self.right and self.top <= y < self.bottom
+
+
+@dataclass(frozen=True)
+class Monitor:
+    r"""Uma tela conectada. `device` (ex.: \\.\DISPLAY2) identifica a tela entre execuções."""
+
+    device: str
+    bounds: Rect
+    work_area: Rect  # sem a barra de tarefas
+    primary: bool
 
 
 def enable_dpi_awareness() -> None:
@@ -98,6 +124,32 @@ def get_work_area() -> Rect:
     """Área útil do monitor principal (sem a barra de tarefas)."""
     rect = wintypes.RECT()
     user32.SystemParametersInfoW(SPI_GETWORKAREA, 0, ctypes.byref(rect), 0)
+    return Rect(rect.left, rect.top, rect.right, rect.bottom)
+
+
+def list_monitors() -> list[Monitor]:
+    """Telas conectadas, da esquerda para a direita (como aparecem nas configurações do Windows)."""
+    monitors: list[Monitor] = []
+
+    def collect(hmonitor: int, _hdc: int, _rect: object, _data: int) -> bool:
+        info = _MONITORINFOEXW()
+        info.cbSize = ctypes.sizeof(_MONITORINFOEXW)
+        if user32.GetMonitorInfoW(hmonitor, ctypes.byref(info)):
+            monitors.append(
+                Monitor(
+                    device=info.szDevice,
+                    bounds=_to_rect(info.rcMonitor),
+                    work_area=_to_rect(info.rcWork),
+                    primary=bool(info.dwFlags & MONITORINFOF_PRIMARY),
+                )
+            )
+        return True
+
+    user32.EnumDisplayMonitors(None, None, _MONITORENUMPROC(collect), 0)
+    return sorted(monitors, key=lambda monitor: (monitor.bounds.left, monitor.bounds.top))
+
+
+def _to_rect(rect: wintypes.RECT) -> Rect:
     return Rect(rect.left, rect.top, rect.right, rect.bottom)
 
 

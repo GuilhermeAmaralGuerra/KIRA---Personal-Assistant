@@ -14,6 +14,7 @@ AI_MODELS = ("default", "haiku", "sonnet", "opus", "fable")
 AI_EFFORTS = ("default", "low", "medium", "high", "xhigh", "max")
 _HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 _TOOL_NAME = re.compile(r"^[a-z_]{2,40}$")
+_DISPLAY_DEVICE = re.compile(r"^\\\\\.\\DISPLAY\d{1,3}$")  # ex.: \\.\DISPLAY2
 MAX_EXTRA_MCP_CHARS = 20000
 
 
@@ -37,6 +38,8 @@ def default_settings(music_folder: str) -> dict[str, Any]:
             "start_with_windows": False,
             # Ctrl+Alt+K em qualquer lugar abre a paleta de comandos da KIRA.
             "global_hotkey": True,
+            # Tela onde a ilha fica (nome do Windows, ex.: \\.\DISPLAY2); "" = a tela principal.
+            "display": "",
         },
         "music": {
             "folder": music_folder,
@@ -95,6 +98,9 @@ class SettingsService:
             user["collapsed_display"] = defaults_user["collapsed_display"]
 
         assistant["collapse_delay_ms"] = _clamp(int(assistant["collapse_delay_ms"]), 300, 5000)
+        assistant["display"] = assistant["display"].strip()
+        if not _DISPLAY_DEVICE.match(assistant["display"]):
+            assistant["display"] = ""
 
         music["volume"] = round(_clamp(float(music["volume"]), 0.0, 1.0), 2)
         if music["repeat"] not in REPEAT_MODES:
