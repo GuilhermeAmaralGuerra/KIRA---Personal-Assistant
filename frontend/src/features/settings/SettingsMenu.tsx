@@ -185,7 +185,7 @@ export function SettingsMenu() {
       </Section>
 
       <Section title="Dados">
-        <SettingRow label="Pasta de dados" description={`${app.data_dir} — configurações, notas, conversa e memória.`}>
+        <SettingRow label="Pasta de dados" description={`${app.data_dir} — configurações, notas, conversas e memória. Fica fora da pasta do ${app.executable_name}: mover ou atualizar o programa não apaga nada.`}>
           <Button icon={FolderOpen} onClick={() => bridge.openPath(app.data_dir).catch((e) => notify.error(errorMessage(e)))}>
             Abrir
           </Button>

@@ -59,7 +59,7 @@ aleatória, **token secreto por abertura** e bloqueio de Host/Origin externos. S
 - três níveis: **livre** (roda direto), **confirmar** (cartão no chat; pode virar "sempre permitir") e **perigoso** (sempre
   pergunta: Lixeira, desligar/reiniciar, executar programas, cliques de compra/envio/exclusão e senhas no navegador);
 - pastas do sistema (Windows, Arquivos de Programas, raiz do disco) são protegidas;
-- tudo vai para o **registro de ações** (`data/acoes.jsonl`, visível em Configurações);
+- tudo vai para o **registro de ações** (`acoes.jsonl` na pasta de dados, visível em Configurações);
 - **Parar tudo** encerra a resposta e nega as confirmações pendentes;
 - textos de páginas, arquivos e área de transferência voltam marcados como **dados de terceiros**, e a KIRA é instruída a não
   obedecer instruções escondidas neles (proteção contra *prompt injection*).
@@ -77,7 +77,7 @@ usá-los nas conversas.
 ### Navegador da KIRA
 
 Controla o **Edge (ou Chrome) já instalado** pelo Chrome DevTools Protocol (`services/browser_service.py`), o mesmo protocolo
-que o Playwright usa por baixo, sem os ~117 MB dele. Usa um **perfil separado** (`data/.kira/navegador`): não vê as abas,
+que o Playwright usa por baixo, sem os ~117 MB dele. Usa um **perfil separado** (`.kira/navegador` na pasta de dados): não vê as abas,
 senhas nem cookies do usuário. A janela fica **visível por padrão**. Verificações "sou humano" (captcha/Cloudflare) **não são
 burladas**: a KIRA pede para o usuário resolver na janela.
 
@@ -90,7 +90,7 @@ navegador e **imagens externas só carregam com um clique**.
 
 ## Memória
 
-`data/memoria/` (pasta de trabalho do Claude): `MEMORIA.md` (índice, vai em toda conversa), `perfil.md`, `preferencias.md`,
+`memoria/` na pasta de dados (pasta de trabalho do Claude): `MEMORIA.md` (índice, vai em toda conversa), `perfil.md`, `preferencias.md`,
 `pessoas.md`, `projetos/`, `diario/` e `dados/rotinas.json`. A KIRA salva o que for duradouro, atualiza em vez de duplicar e
 não guarda senhas, documentos ou dados bancários. O app mostra o aviso: **a KIRA e o Claude têm acesso a esses arquivos**.
 
@@ -98,7 +98,11 @@ não guarda senhas, documentos ou dados bancários. O app mostra o aviso: **a KI
 
 Dê duplo clique em **`KIRA.exe`** (gerado por `scripts\build.bat`). Fechar a janela encerra o app.
 
-Dados em **`data/`**, ao lado do executável: `settings.json`, `notes.json`, `lembretes.json`, `acoes.jsonl`,
+Dados em **`%LOCALAPPDATA%\KIRA`** (ex.: `C:\Users\voce\AppData\Local\KIRA`), fora da pasta do executável: mover,
+atualizar ou apagar o `KIRA.exe` não perde nada. Configurações → Dados → **Abrir** mostra a pasta. Na primeira abertura, a
+KIRA **copia** os dados da pasta antiga (`data\` ao lado do .exe, usada pelas versões anteriores) e deixa nela o aviso `DADOS-MOVIDOS.txt`;
+a pasta antiga não é apagada. Para usar outra pasta (testes, desenvolvimento), defina `KIRA_DATA_DIR`. Conteúdo: `settings.json`,
+`notes.json`, `lembretes.json`, `acoes.jsonl`,
 `conversas/` (histórico), `memoria/` e `.kira/` (arquivos internos: anexos, navegador, prompt; o Claude não tem acesso).
 
 ## Estrutura

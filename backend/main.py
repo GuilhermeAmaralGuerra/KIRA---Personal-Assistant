@@ -25,6 +25,7 @@ from app.services.tool_service import ToolService
 from app.services.tools import build_tools
 from app.services.tools.base import ToolContext
 from app.utils import system_control, win32
+from app.utils.data_migration import choose_data_dir
 from app.utils.hotkey import GlobalHotkey
 from app.utils.json_store import JsonStore
 from app.utils.known_folders import get_known_folder
@@ -61,6 +62,10 @@ def main() -> None:
     # Uma só KIRA por vez: abrir o .exe de novo não cria uma segunda janela.
     if config.IS_FROZEN and not win32.acquire_single_instance(config.SINGLE_INSTANCE_NAME):
         sys.exit(0)
+    # Dados em %LOCALAPPDATA%\KIRA (trazendo os da pasta antiga "data" ao lado do .exe na 1ª vez).
+    if not config.DATA_DIR_OVERRIDDEN:
+        config.set_data_dir(choose_data_dir(config.LEGACY_DATA_DIR, config.DATA_DIR))
+    logging.info("Pasta de dados: %s", config.DATA_DIR)
     win32.enable_dpi_awareness()
 
     settings_service = SettingsService(
