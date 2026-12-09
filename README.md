@@ -11,8 +11,23 @@ bulldog cartunesca que pisca, late e muda de expressão conforme o que está faz
 | **Expandida** | passar o mouse | saudação, **resposta rápida** (comando ou pergunta), player, atalhos para os menus e **lembretes que dispararam** |
 | **Painel** | clicar num menu | menus completos com barra lateral |
 | **Tela cheia** | botão ⤢ | o painel ocupando a tela, como janela comum (não fica por cima dos outros programas) |
+| **Dormindo** | botão 🌙, "dormir", sem uso ou horário de dormir | pílula mini com a KIRA cochilando ("zzz"), **arrastável** (até para outra tela), sem sons e sem buscas em segundo plano |
 
 Atalhos: **Ctrl+Alt+K** de qualquer programa abre a **paleta de comandos**; dentro da KIRA, **Ctrl+K**; Esc fecha/recolhe.
+
+### Modo dormir
+
+A KIRA dorme pelo botão 🌙 (expandida, painel ou Configurações), pela paleta, dizendo **"dormir"** / "Kira, vai dormir" na
+resposta rápida ou pedindo no chat. Também dorme sozinha (Configurações → **Modo dormir**, tudo salvo):
+- **sem uso**: depois de X minutos (1 a 120; padrão 15) com a pílula recolhida e sem você mexer nela;
+- **horário de dormir** (ex.: 23:00 às 07:00): nele, dorme 1 minuto depois do último uso e **acorda sozinha no fim**.
+
+Dormindo, a ilha vira uma pílula mini, os sons param e a consulta de música para. Dá para **arrastar** a pílula para qualquer
+lugar, inclusive para outra tela: ao acordar, a KIRA vai para o topo da tela onde estava, e essa tela fica salva (Configurações →
+Tela da ilha). Acorda com **clique**, **Ctrl+Alt+K**, **lembretes** e **pedidos de confirmação**; "acordar ao passar o mouse" é
+opcional (desligado por padrão, porque impede o arraste). Nunca cochila enquanto responde, espera uma confirmação ou mostra um
+lembrete, nem com o painel aberto. O arraste é feito pelo Python (`Island.start_drag`), que move a janela junto com o mouse e
+diz no fim se foi arraste ou clique.
 
 ## Menus
 
@@ -26,7 +41,7 @@ Atalhos: **Ctrl+Alt+K** de qualquer programa abre a **paleta de comandos**; dent
 - **Notas e lembretes**: notas rápidas e **lembretes/timers** (a KIRA avisa na pílula na hora certa).
 - **Sistema**, **Personalização**.
 - **Configurações**: Claude (conexão, **modelo**, **esforço**, memória, uso do plano), **ações e permissões** (sempre permitidas +
-  registro), **navegador da KIRA**, **área de transferência**, **conectores MCP**, atalho global, sons e comportamento da ilha, incluindo **em qual tela (monitor) ela fica** (a escolha fica salva; se a tela for desconectada, a ilha vai para a principal).
+  registro), **navegador da KIRA**, **área de transferência**, **conectores MCP**, atalho global, sons, **modo dormir** e comportamento da ilha, incluindo **em qual tela (monitor) ela fica** (a escolha fica salva; se a tela for desconectada, a ilha vai para a principal).
 
 ## Como a KIRA usa o Claude de cada pessoa
 
@@ -44,7 +59,7 @@ Cada mensagem roda `claude -p` em streaming, na mesma sessão (`--resume`), usan
 ## Ferramentas: a KIRA no controle do PC
 
 O Claude usa as ferramentas por um **servidor MCP dentro da própria KIRA** (`utils/mcp_http.py`): só em `127.0.0.1`, porta
-aleatória, **token secreto por abertura** e bloqueio de Host/Origin externos. São 41 ferramentas (`services/tools/`):
+aleatória, **token secreto por abertura** e bloqueio de Host/Origin externos. São 42 ferramentas (`services/tools/`):
 
 | Grupo | Ferramentas |
 | --- | --- |
@@ -52,7 +67,7 @@ aleatória, **token secreto por abertura** e bloqueio de Host/Origin externos. S
 | Programas e janelas | buscar/abrir programas do Menu Iniciar, listar janelas, focar/minimizar/maximizar/encaixar à esquerda-direita/fechar |
 | Arquivos | buscar, listar, maiores arquivos, duplicados, **ler** (texto, código, PDF, Word, imagens), abrir, mostrar no Explorador, **mover** (nunca sobrescreve), criar pasta, **Lixeira** (restaurável) |
 | Música | o que está tocando, tocar/pausar/próxima/anterior, **tocar no YouTube Music/YouTube/Spotify**, arquivos locais |
-| Produtividade | notas, lembretes/timers, área de transferência (ler/histórico/copiar), **ver a tela** (print para o Claude), abrir sites |
+| Produtividade | notas, lembretes/timers, área de transferência (ler/histórico/copiar), **ver a tela** (print para o Claude), abrir sites, **modo dormir da KIRA** |
 | Navegador da KIRA | abrir, ler (texto + elementos numerados), clicar, digitar, teclas, rolar, voltar, print, fechar |
 
 **Segurança** (`services/tool_service.py`):
@@ -66,7 +81,7 @@ aleatória, **token secreto por abertura** e bloqueio de Host/Origin externos. S
 
 **Comandos rápidos** (`services/quick_commands.py`): "pausar", "próxima", "volume 30", "mudo", "abrir spotify", "abrir
 pichau.com.br", "tocar ciclo de karma", "youtube lofi", "google ...", "timer 10 min café", "nota: ...", "bloquear o pc",
-"status"... rodam **na hora, sem passar pelo Claude** (não gastam o plano), pela paleta ou pela resposta rápida da expandida.
+"status", "dormir"... rodam **na hora, sem passar pelo Claude** (não gastam o plano), pela paleta ou pela resposta rápida da expandida.
 
 **Rotinas**: `memoria/dados/rotinas.json` ("Bom dia", "Modo foco" de exemplo). Peça "bom dia" ou clique na tela Início: a
 KIRA executa os passos com as ferramentas.
@@ -137,11 +152,12 @@ cd backend
 python -m venv .venv
 .\.venv\Scripts\activate
 pip install -r requirements-dev.txt
-python -m pytest              # 159 testes; pastas temporárias em backend\.pytest_tmp
+python -m pytest              # pastas temporárias em backend\.pytest_tmp
 
 # Frontend (outro terminal)
 cd frontend
 npm install
+npm test                      # regras do frontend (node --test, Node 22.18+)
 npm run dev                   # http://localhost:5173 (dados simulados)
                               # ?menu=chat | ?mode=peek | ?palette=1 | ?alerta=1
 

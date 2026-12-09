@@ -6,7 +6,7 @@
  * - Qualquer outra coisa vira pergunta para a KIRA no chat.
  * - Também navega pelos menus, ações comuns e rotinas.
  */
-import { CornerDownLeft, Maximize2, MessageSquarePlus, Play, Sparkles, StickyNote, Zap, type LucideIcon } from 'lucide-react';
+import { CornerDownLeft, Maximize2, MessageSquarePlus, Moon, Play, Sparkles, StickyNote, Zap, type LucideIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 
 import { bridge, errorMessage } from '../bridge/api';
@@ -28,7 +28,7 @@ interface PaletteItem {
 }
 
 export function CommandPalette() {
-  const { closePalette, openMenu, toggleFullscreen, mode } = useIsland();
+  const { closePalette, openMenu, toggleFullscreen, mode, sleep } = useIsland();
   const { send, newConversation, isReplying } = useChat();
   const { app } = useSettings();
   const notify = useNotify();
@@ -91,6 +91,7 @@ export function CommandPalette() {
       { id: 'new-chat', icon: MessageSquarePlus, title: 'Nova conversa', run: () => { newConversation(); openMenu('chat'); closePalette(); } },
       { id: 'new-note', icon: StickyNote, title: 'Nova nota', run: () => { openMenu('notes'); closePalette(); } },
       { id: 'fullscreen', icon: Maximize2, title: mode === 'fullscreen' ? 'Sair da tela cheia' : 'Tela cheia', run: () => { toggleFullscreen(); closePalette(); } },
+      { id: 'sleep', icon: Moon, title: 'Dormir (modo dormir)', hint: 'pílula mini, sem sons', run: () => sleep() },
       ...routines.map((routine) => ({
         id: `routine-${routine.nome}`,
         icon: Play,

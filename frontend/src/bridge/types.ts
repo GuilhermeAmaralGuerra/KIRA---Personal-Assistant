@@ -3,7 +3,7 @@
 export type Theme = 'dark' | 'graphite' | 'light';
 export type CollapsedDisplay = 'clock' | 'greeting' | 'music';
 export type RepeatMode = 'off' | 'all' | 'one';
-export type IslandMode = 'collapsed' | 'peek' | 'panel' | 'fullscreen';
+export type IslandMode = 'collapsed' | 'peek' | 'panel' | 'fullscreen' | 'sleep';
 /** Modelo do Claude que a KIRA usa ("default" = o padrão do plano do usuário). */
 export type AiModel = 'default' | 'haiku' | 'sonnet' | 'opus' | 'fable';
 export type AiEffort = 'default' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
@@ -26,6 +26,18 @@ export interface Settings {
     global_hotkey: boolean;
     /** Tela onde a ilha fica (ex.: \\.\DISPLAY2); "" = a tela principal. */
     display: string;
+  };
+  /** Modo dormir: pílula mini com a KIRA cochilando, sem sons nem buscas em segundo plano. */
+  sleep: {
+    /** Dorme sozinha depois de `idle_minutes` sem o usuário mexer na KIRA. */
+    idle_enabled: boolean;
+    idle_minutes: number;
+    /** Horário de dormir (HH:MM): nele, dorme logo que o usuário para de usar e acorda no fim. */
+    schedule_enabled: boolean;
+    start: string;
+    end: string;
+    /** Acorda só de passar o mouse (senão, só com clique ou Ctrl+Alt+K). */
+    wake_on_hover: boolean;
   };
   music: {
     folder: string;

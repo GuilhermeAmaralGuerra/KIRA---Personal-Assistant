@@ -9,6 +9,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 
 import { bridge, errorMessage } from '../../bridge/api';
 import type { MediaCommand, SystemMedia } from '../../bridge/types';
+import { useIsland } from '../../island/IslandProvider';
 import { useNotify } from '../../state/NotifyProvider';
 
 const POLL_MS = 1000;
@@ -28,6 +29,8 @@ const SystemMediaContext = createContext<SystemMediaContextValue | null>(null);
 
 export function SystemMediaProvider({ children }: { children: ReactNode }) {
   const notify = useNotify();
+  // Dormindo, a KIRA não consulta o que está tocando (volta a consultar ao acordar).
+  const asleep = useIsland().mode === 'sleep';
   const [available, setAvailable] = useState(true);
   const [media, setMedia] = useState<SystemMedia | null>(null);
   const [position, setPosition] = useState(0);
@@ -47,6 +50,7 @@ export function SystemMediaProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (asleep) return;
     let active = true;
     const loop = async () => {
       await refresh();
@@ -57,18 +61,18 @@ export function SystemMediaProvider({ children }: { children: ReactNode }) {
       active = false;
       window.clearTimeout(pollTimer.current);
     };
-  }, [refresh]);
+  }, [refresh, asleep]);
 
   // Avança a posição entre consultas enquanto estiver tocando.
   useEffect(() => {
-    if (media?.status !== 'playing') return;
+    if (asleep || media?.status !== 'playing') return;
     const timer = window.setInterval(() => {
       const elapsed = (performance.now() - receivedAt.current) / 1000;
       const estimated = media.position + elapsed;
       setPosition(media.duration > 0 ? Math.min(estimated, media.duration) : estimated);
     }, TICK_MS);
     return () => window.clearInterval(timer);
-  }, [media]);
+  }, [media, asleep]);
 
   const send = useCallback(
     (command: MediaCommand, value?: number) => {

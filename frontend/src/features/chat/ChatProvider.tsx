@@ -177,7 +177,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
             glow(event.message.status === 'error' ? 'sad' : 'happy', event.message.status === 'error' ? 5000 : 2200);
             if (!chatVisible()) {
               setUnseenReply(true);
-              if (live$.current.sounds) sounds.done();
+              if (live$.current.sounds && live$.current.mode !== 'sleep') sounds.done(); // dormindo: sem som
             }
             refreshConversations();
             break;

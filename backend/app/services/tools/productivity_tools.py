@@ -88,6 +88,11 @@ def _open_site(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
     return ToolResult(text=f"Abri {url} no navegador do usuário.", summary=short(url, 60), items=[{"label": short(url, 60), "url": url}])
 
 
+def _sleep(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
+    ctx.emit_ui("command", {"action": "sleep"})
+    return ToolResult(text="A KIRA entrou no modo dormir (acorda com clique, mouse ou Ctrl+Alt+K).", summary="Modo dormir")
+
+
 TOOLS = [
     Tool("notas_listar", "Ver notas", "Lista as notas rápidas do usuário (menu Notas).", schema(), _notes_list, label="Lendo suas notas"),
     Tool("nota_criar", "Criar nota", "Cria uma nota rápida no menu Notas.", schema({"texto": {"type": "string"}}, ["texto"]),
@@ -112,4 +117,8 @@ TOOLS = [
          schema(), _screen, risk=CONFIRM, label="Olhando a sua tela", confirm="Permitir que a KIRA veja a sua tela (um print agora)?"),
     Tool("abrir_site", "Abrir site", "Abre um site (http/https) no navegador PADRÃO do usuário (ex.: buscas no Google, YouTube, mapas).",
          schema({"url": {"type": "string"}}, ["url"]), _open_site, label=lambda a: f"Abrindo {short(str(a.get('url', '')), 40)}"),
+    Tool("kira_dormir", "Modo dormir",
+         "Coloca a própria KIRA no modo dormir (pílula mini, sem sons). Use quando o usuário pedir para ela dormir/descansar. "
+         "NÃO suspende nem desliga o PC (para isso, use 'energia').",
+         schema(), _sleep, label="Indo dormir"),
 ]

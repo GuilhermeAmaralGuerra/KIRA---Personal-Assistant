@@ -85,6 +85,13 @@ def main() -> None:
         display=settings["assistant"]["display"],
     )
 
+    def remember_display(device: str) -> None:
+        """A KIRA acordou em outra tela (foi arrastada dormindo): essa vira a tela da ilha."""
+        saved = settings_service.update({"assistant": {"display": device}})
+        island.emit("settings", {"assistant": {"display": saved["assistant"]["display"]}})
+
+    island.set_display_listener(remember_display)
+
     notes = NotesService(JsonStore(config.NOTES_FILE, list))
     music = MusicService(media_server)
     now_playing = NowPlayingService(SystemMediaClient())

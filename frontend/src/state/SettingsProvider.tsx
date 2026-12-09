@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 
 import { bridge, errorMessage } from '../bridge/api';
+import { onChannel } from '../bridge/events';
 import type { AppInfo, Settings, SettingsPatch } from '../bridge/types';
 import { useNotify } from './NotifyProvider';
 
@@ -42,6 +43,15 @@ export function SettingsProvider({ children, fallback }: { children: ReactNode; 
     setState((current) => (current ? { ...current, settings } : current));
   }, []);
 
+  // O Python também muda configurações sozinho (ex.: a KIRA acordou em outra tela depois de arrastada).
+  useEffect(
+    () =>
+      onChannel<SettingsPatch>('settings', (patch) =>
+        setState((current) => (current ? { ...current, settings: applyPatch(current.settings, patch) } : current)),
+      ),
+    [],
+  );
+
   const update = useCallback(
     async (patch: SettingsPatch) => {
       try {
@@ -71,4 +81,13 @@ export function useSettings(): SettingsContextValue {
   const context = useContext(SettingsContext);
   if (!context) throw new Error('useSettings precisa de <SettingsProvider>.');
   return context;
+}
+
+/** Junta um pedaço de configurações (por seção) às configurações atuais. */
+function applyPatch(settings: Settings, patch: SettingsPatch): Settings {
+  const next: Record<string, unknown> = { ...settings };
+  for (const [section, values] of Object.entries(patch)) {
+    next[section] = { ...(settings[section as keyof Settings] as object), ...(values as object) };
+  }
+  return next as unknown as Settings;
 }

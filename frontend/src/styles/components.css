@@ -177,6 +177,19 @@
   height: 32px;
 }
 
+.input--time {
+  width: 104px;
+  height: 32px;
+}
+
+.time-range {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
 .field {
   display: flex;
   flex: 1;

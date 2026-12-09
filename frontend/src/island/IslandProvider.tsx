@@ -5,6 +5,10 @@
  *       ▲                  │                        │
  *       └──── mouse sai ───┴──── mouse sai (se recolher automático e não fixado)
  *
+ *   sleep (modo dormir) ──clique, mouse*, Ctrl+Alt+K, lembrete──▶ peek / panel
+ *   (* "Acordar ao passar o mouse", desligado por padrão: dormindo, ela pode ser arrastada.
+ *    Quem decide dormir sozinha é o useAutoSleep; ao acordar, o Python a leva ao topo da tela onde ela estava.)
+ *
  * O frontend decide o modo; o Python só redimensiona a janela.
  *
  * Também cuida da paleta de comandos (Ctrl+K na KIRA ou Ctrl+Alt+K em qualquer lugar) e dos
@@ -35,6 +39,9 @@ function devInitialMenu(): MenuId | null {
   return MENUS.find((item) => item.id === requested)?.id ?? null;
 }
 
+/** Por que a KIRA dormiu: pelo usuário, por falta de uso ou pelo horário de dormir. */
+export type SleepReason = 'manual' | 'idle' | 'schedule';
+
 interface IslandContextValue {
   mode: IslandMode;
   menu: MenuId;
@@ -49,6 +56,12 @@ interface IslandContextValue {
   /** Lembretes que dispararam e esperam o usuário (concluir ou adiar). */
   alerts: Reminder[];
   resolveAlert: (reminder: Reminder, action: 'done' | 'snooze') => void;
+  /** Modo dormir: a ilha vira uma pílula mini e as buscas em segundo plano param. */
+  sleep: (reason?: SleepReason) => void;
+  wake: (to?: 'collapsed' | 'peek') => void;
+  sleepReason: () => SleepReason | null;
+  /** Há quanto tempo (ms) o usuário não mexe na KIRA (0 enquanto o mouse está sobre ela). */
+  idleFor: () => number;
 }
 
 const IslandContext = createContext<IslandContextValue | null>(null);
@@ -68,6 +81,11 @@ export function IslandProvider({ children }: { children: ReactNode }) {
   const [pinned, setPinned] = useState(false);
   const hovering = useRef(false);
   const collapseTimer = useRef<number>();
+  const lastActivity = useRef(Date.now());
+  const reason = useRef<SleepReason | null>(null);
+  const markActivity = useCallback(() => {
+    lastActivity.current = Date.now();
+  }, []);
 
   // Valores atuais acessíveis dentro dos callbacks registrados uma única vez.
   const live = useRef({ mode, pinned, settings, alerts, paletteOpen });
@@ -75,7 +93,19 @@ export function IslandProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void bridge.setMode(mode).catch(() => undefined);
+    lastActivity.current = Date.now(); // abrir, recolher ou acordar conta como uso
+    if (mode !== 'sleep') reason.current = null;
   }, [mode]);
+
+  // Cliques e teclas dentro da KIRA também contam como uso.
+  useEffect(() => {
+    window.addEventListener('pointerdown', markActivity, true);
+    window.addEventListener('keydown', markActivity, true);
+    return () => {
+      window.removeEventListener('pointerdown', markActivity, true);
+      window.removeEventListener('keydown', markActivity, true);
+    };
+  }, [markActivity]);
 
   const scheduleCollapse = useCallback((delay: number) => {
     window.clearTimeout(collapseTimer.current);
@@ -96,7 +126,9 @@ export function IslandProvider({ children }: { children: ReactNode }) {
       const { mode: current, pinned: isPinned, settings: config } = live.current;
       if (inside) {
         window.clearTimeout(collapseTimer.current);
+        lastActivity.current = Date.now();
         if (current === 'collapsed') setMode('peek');
+        else if (current === 'sleep' && config.sleep.wake_on_hover) setMode('peek');
         return;
       }
       if (current === 'peek') scheduleCollapse(PEEK_LEAVE_DELAY_MS);
@@ -156,6 +188,22 @@ export function IslandProvider({ children }: { children: ReactNode }) {
   }, []);
   const closePalette = useCallback(() => setPaletteOpen(false), []);
 
+  const sleep = useCallback((why: SleepReason = 'manual') => {
+    if (live.current.alerts.length > 0) return; // com lembrete na tela, ela fica acordada
+    window.clearTimeout(collapseTimer.current);
+    setPaletteOpen(false);
+    reason.current = why;
+    setMode('sleep');
+  }, []);
+
+  const wake = useCallback((to: 'collapsed' | 'peek' = 'collapsed') => {
+    lastActivity.current = Date.now();
+    setMode((current) => (current === 'sleep' ? to : current));
+  }, []);
+
+  const sleepReason = useCallback(() => reason.current, []);
+  const idleFor = useCallback(() => (hovering.current ? 0 : Date.now() - lastActivity.current), []);
+
   // A ilha mudou de tela: o painel em tela cheia passa a ter o tamanho da tela nova.
   useEffect(
     () =>
@@ -174,14 +222,15 @@ export function IslandProvider({ children }: { children: ReactNode }) {
     () =>
       onChannel<{ action: string }>('command', (event) => {
         if (event.action === 'palette') openPalette();
+        else if (event.action === 'sleep') sleep('manual'); // "dormir" pela paleta, comando rápido ou chat
       }),
-    [openPalette],
+    [openPalette, sleep],
   );
 
   // Lembretes: os que já dispararam (ex.: com o app fechado) e os que disparam agora.
   const showAlert = useCallback((reminder: Reminder) => {
     setAlerts((current) => (current.some((r) => r.id === reminder.id) ? current : [...current, reminder]));
-    setMode((current) => (current === 'collapsed' ? 'peek' : current));
+    setMode((current) => (current === 'collapsed' || current === 'sleep' ? 'peek' : current)); // lembrete acorda a KIRA
     if (live.current.settings.user.sounds) sounds.reminder();
   }, []);
 
@@ -221,7 +270,7 @@ export function IslandProvider({ children }: { children: ReactNode }) {
         setPaletteOpen(false);
         return;
       }
-      setMode((current) => (current === 'fullscreen' ? 'panel' : current === 'collapsed' ? current : 'collapsed'));
+      setMode((current) => (current === 'fullscreen' ? 'panel' : current === 'collapsed' || current === 'sleep' ? current : 'collapsed'));
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -229,7 +278,10 @@ export function IslandProvider({ children }: { children: ReactNode }) {
 
   return (
     <IslandContext.Provider
-      value={{ mode, menu, pinned, openMenu, toggleFullscreen, collapse, togglePinned, paletteOpen, openPalette, closePalette, alerts, resolveAlert }}
+      value={{
+        mode, menu, pinned, openMenu, toggleFullscreen, collapse, togglePinned, paletteOpen, openPalette, closePalette, alerts, resolveAlert,
+        sleep, wake, sleepReason, idleFor,
+      }}
     >
       {children}
     </IslandContext.Provider>
