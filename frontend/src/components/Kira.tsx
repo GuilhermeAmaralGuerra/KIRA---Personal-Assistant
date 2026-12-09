@@ -13,7 +13,7 @@ import { cn } from '../utils/cn';
 
 export type KiraAction = 'idle' | 'blink' | 'bark' | 'blep' | 'tilt';
 /** Estado da assistente (contínuo): pausa as ações aleatórias enquanto dura. */
-export type KiraMood = 'idle' | 'thinking' | 'talking' | 'working' | 'happy' | 'sad' | 'alert';
+export type KiraMood = 'idle' | 'thinking' | 'talking' | 'working' | 'happy' | 'sad' | 'alert' | 'sleeping';
 
 /** Duração de cada ação (precisa casar com as animações em styles/kira.css). */
 const ACTION_DURATION_MS: Record<Exclude<KiraAction, 'idle'>, number> = {

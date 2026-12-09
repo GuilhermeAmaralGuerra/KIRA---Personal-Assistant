@@ -6,6 +6,7 @@ import type { ChatMessage, ChatState, MemoryFileContent, Note, Reminder, Setting
 let settings: Settings = {
   user: { name: 'Visitante', accent: '#7c5cff', theme: 'dark', collapsed_display: 'clock', show_seconds: false, sounds: true, onboarded: false },
   assistant: { auto_collapse: true, collapse_delay_ms: 1200, always_on_top: true, start_with_windows: false, global_hotkey: true, display: '' },
+  sleep: { idle_enabled: true, idle_minutes: 15, schedule_enabled: false, start: '23:00', end: '07:00', wake_on_hover: true },
   music: { folder: 'C:\\Users\\voce\\Music', volume: 0.7, shuffle: false, repeat: 'off' },
   ai: {
     model: 'default', effort: 'default', memory_enabled: true, privacy_acknowledged: false,
@@ -95,7 +96,7 @@ const handlers: Record<string, (...args: unknown[]) => unknown> = {
       hotkey: 'Ctrl+Alt+K',
       hotkey_active: false,
       startup_supported: false,
-      island_sizes: { collapsed: [360, 48], peek: [760, 224], panel: [940, 600] },
+      island_sizes: { collapsed: [360, 48], peek: [760, 224], panel: [940, 600], sleep: [112, 36] },
     },
   }),
   update_settings: (patch) => (settings = merge(settings, patch as SettingsPatch)),

@@ -13,6 +13,7 @@ import { ClaudeSetup, planName } from '../claude/ClaudeSetup';
 import { UsageMeter } from '../claude/UsageMeter';
 import { AssistantSettings } from './AssistantSettings';
 import { DisplaySetting } from './DisplaySetting';
+import { SleepSettings } from './SleepSettings';
 import { useMusic } from '../music/MusicProvider';
 
 const MODEL_OPTIONS: readonly { value: AiModel; label: string }[] = [
@@ -164,6 +165,8 @@ export function SettingsMenu() {
           <Toggle label="Sempre visível" checked={assistant.always_on_top} onChange={(always_on_top) => void update({ assistant: { always_on_top } })} />
         </SettingRow>
       </Section>
+
+      <SleepSettings />
 
       <Section title="Sistema">
         <SettingRow

@@ -1,4 +1,4 @@
-import { AlarmClock, Check, Maximize2, PanelTop, SendHorizontal, TimerReset, Zap } from 'lucide-react';
+import { AlarmClock, Check, Maximize2, Moon, PanelTop, SendHorizontal, TimerReset, Zap } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 
 import { bridge, errorMessage } from '../bridge/api';
@@ -16,7 +16,7 @@ import { MENUS } from './menus';
 /** Visão expandida ao passar o mouse: saudação, resposta rápida, atalhos para os menus e player. */
 export function PeekView() {
   const { settings, app } = useSettings();
-  const { openMenu, toggleFullscreen, alerts, resolveAlert } = useIsland();
+  const { openMenu, toggleFullscreen, alerts, resolveAlert, sleep } = useIsland();
   const { mood, send, isReplying } = useChat();
   const notify = useNotify();
   const { user } = settings;
@@ -85,6 +85,7 @@ export function PeekView() {
             <span className="peek__clock">{formatTime(now, user.show_seconds)}</span>
             <IconButton icon={PanelTop} label="Abrir painel" onClick={() => openMenu('home')} />
             <IconButton icon={Maximize2} label="Tela cheia" onClick={() => { openMenu('home'); toggleFullscreen(); }} />
+            <IconButton icon={Moon} label="Dormir (modo dormir)" onClick={() => sleep()} />
           </div>
         </div>
       )}

@@ -99,6 +99,70 @@
   box-shadow: 0 0 12px var(--accent);
 }
 
+/* ---- Modo dormir: pílula mini --------------------------------------------- */
+.sleep {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: var(--island-sleep-w, 112px);
+  height: var(--island-sleep-h, 36px);
+  padding: 0 10px 0 6px;
+  opacity: 0.85;
+}
+
+.sleep:hover {
+  opacity: 1;
+}
+
+.sleep__kira {
+  margin-top: 2px;
+}
+
+.sleep__zzz {
+  display: flex;
+  align-items: flex-end;
+  gap: 1px;
+  height: 22px;
+  color: var(--text-muted);
+  font-family: var(--font-display);
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* Os "z" sobem e somem, um depois do outro (bem devagar, para quase não gastar nada). */
+.sleep__zzz span {
+  animation: sleep-z 3.6s ease-in-out infinite;
+  opacity: 0;
+}
+
+.sleep__zzz span:nth-child(1) {
+  font-size: 9px;
+}
+
+.sleep__zzz span:nth-child(2) {
+  font-size: 11px;
+  animation-delay: 0.6s;
+}
+
+.sleep__zzz span:nth-child(3) {
+  font-size: 13px;
+  animation-delay: 1.2s;
+}
+
+@keyframes sleep-z {
+  0% { opacity: 0; transform: translateY(4px); }
+  25%, 60% { opacity: 0.9; }
+  100% { opacity: 0; transform: translateY(-8px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sleep__zzz span {
+    animation: none;
+    opacity: 0.8;
+  }
+}
+
 /* ---- Visão expandida (hover) ------------------------------------------- */
 .peek {
   display: flex;
@@ -352,7 +416,8 @@
   color: var(--danger);
 }
 
-/* A pílula é pequena demais para avisos. */
-body:has(.island--collapsed) .notices {
+/* A pílula (e a mini, do modo dormir) é pequena demais para avisos. */
+body:has(.island--collapsed) .notices,
+body:has(.island--sleep) .notices {
   display: none;
 }

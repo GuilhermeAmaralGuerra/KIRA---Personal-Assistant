@@ -49,6 +49,8 @@ def parse(text: str) -> QuickCommand | None:
         return QuickCommand("volume", {"acao": "diminuir", "nivel": 10}, "Diminuir o volume")
     if cleaned in ("bloquear", "bloquear pc", "bloquear o pc", "bloquear tela", "bloquear a tela"):
         return QuickCommand("energia", {"acao": "bloquear"}, "Bloquear o PC")
+    if re.fullmatch(r"(?:kira,? )?(?:(?:vai|pode|hora de|modo) )?(?:dormir|durma|mimir)|(?:kira,? )?a mimir", cleaned):
+        return QuickCommand("kira_dormir", {}, "Colocar a KIRA para dormir")
     if cleaned in ("status", "desempenho", "status do pc", "como esta o pc"):
         return QuickCommand("sistema_status", {}, "Ver o desempenho do PC")
     if cleaned in ("lembretes", "meus lembretes"):

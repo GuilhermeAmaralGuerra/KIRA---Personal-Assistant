@@ -14,6 +14,7 @@ AI_MODELS = ("default", "haiku", "sonnet", "opus", "fable")
 AI_EFFORTS = ("default", "low", "medium", "high", "xhigh", "max")
 _HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 _TOOL_NAME = re.compile(r"^[a-z_]{2,40}$")
+_CLOCK_TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")  # HH:MM
 _DISPLAY_DEVICE = re.compile(r"^\\\\\.\\DISPLAY\d{1,3}$")  # ex.: \\.\DISPLAY2
 MAX_EXTRA_MCP_CHARS = 20000
 
@@ -40,6 +41,19 @@ def default_settings(music_folder: str) -> dict[str, Any]:
             "global_hotkey": True,
             # Tela onde a ilha fica (nome do Windows, ex.: \\.\DISPLAY2); "" = a tela principal.
             "display": "",
+        },
+        # Modo dormir: a ilha vira uma pílula mini com a KIRA cochilando (sem sons nem buscas
+        # em segundo plano). Lembretes e pedidos de confirmação a acordam.
+        "sleep": {
+            # Dorme sozinha depois de um tempo sem o usuário mexer na KIRA.
+            "idle_enabled": True,
+            "idle_minutes": 15,
+            # Horário de dormir: nele, dorme logo que o usuário para de usar e acorda no fim.
+            "schedule_enabled": False,
+            "start": "23:00",
+            "end": "07:00",
+            # Acorda só de passar o mouse (desligado: só com clique ou Ctrl+Alt+K).
+            "wake_on_hover": True,
         },
         "music": {
             "folder": music_folder,
@@ -98,6 +112,12 @@ class SettingsService:
             user["collapsed_display"] = defaults_user["collapsed_display"]
 
         assistant["collapse_delay_ms"] = _clamp(int(assistant["collapse_delay_ms"]), 300, 5000)
+
+        sleep, defaults_sleep = settings["sleep"], self._defaults["sleep"]
+        sleep["idle_minutes"] = _clamp(int(sleep["idle_minutes"]), 1, 120)
+        for key in ("start", "end"):
+            if not _CLOCK_TIME.match(sleep[key]):
+                sleep[key] = defaults_sleep[key]
         assistant["display"] = assistant["display"].strip()
         if not _DISPLAY_DEVICE.match(assistant["display"]):
             assistant["display"] = ""

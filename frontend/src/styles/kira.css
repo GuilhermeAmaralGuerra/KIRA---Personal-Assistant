@@ -205,6 +205,32 @@
   40% { transform: translateY(-6%) scale(1.04); }
 }
 
+/* Dormindo (modo dormir): olhos fechados, orelhas caídas e respiração lenta. */
+.kira[data-mood='sleeping'] .kira-eye {
+  transform: scaleY(0.12);
+}
+
+.kira[data-mood='sleeping'] .kira-ear--left {
+  transform: rotate(12deg) translateY(5%);
+}
+
+.kira[data-mood='sleeping'] .kira-ear--right {
+  transform: rotate(-12deg) translateY(5%);
+}
+
+.kira[data-mood='sleeping'] .kira-brows {
+  transform: translateY(10%) scaleY(0.8);
+}
+
+.kira[data-mood='sleeping'] .kira-head {
+  animation: kira-breathe 4s ease-in-out infinite;
+}
+
+@keyframes kira-breathe {
+  0%, 100% { transform: translateY(3%); }
+  50% { transform: translateY(5%) scale(1.03); }
+}
+
 .kira[data-mood] .kira-head,
 .kira[data-mood] .kira-ear,
 .kira[data-mood] .kira-brows {

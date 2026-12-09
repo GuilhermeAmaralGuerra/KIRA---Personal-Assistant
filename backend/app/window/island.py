@@ -31,6 +31,7 @@ class IslandMode(str, Enum):
     PEEK = "peek"  # expandida ao passar o mouse
     PANEL = "panel"  # painel com menus
     FULLSCREEN = "fullscreen"  # ocupa a área útil da tela
+    SLEEP = "sleep"  # modo dormir: pílula mini com a KIRA cochilando
 
 
 # Tamanhos em pixels lógicos (= pixels CSS). O frontend recebe estes valores no bootstrap.
@@ -38,6 +39,7 @@ MODE_SIZES = {
     IslandMode.COLLAPSED: (360, 48),
     IslandMode.PEEK: (760, 224),
     IslandMode.PANEL: (940, 600),
+    IslandMode.SLEEP: (112, 36),
 }
 TOP_MARGIN = 10
 ANIMATION_SECONDS = 0.22

@@ -1,4 +1,4 @@
-import { ChevronUp, Command, Maximize2, Minimize2, Pin, PinOff } from 'lucide-react';
+import { ChevronUp, Command, Maximize2, Minimize2, Moon, Pin, PinOff } from 'lucide-react';
 
 import { IconButton } from '../components/Button';
 import { Kira } from '../components/Kira';
@@ -33,7 +33,7 @@ const MENU_COMPONENTS: Record<MenuId, () => JSX.Element> = {
 /** Painel com menus (também usado em tela cheia). */
 export function PanelView() {
   const { app } = useSettings();
-  const { mode, menu, pinned, openMenu, toggleFullscreen, collapse, togglePinned, openPalette } = useIsland();
+  const { mode, menu, pinned, openMenu, toggleFullscreen, collapse, togglePinned, openPalette, sleep } = useIsland();
   const { mood, unseenReply, pending } = useChat();
   const isFullscreen = mode === 'fullscreen';
   const ActiveMenu = MENU_COMPONENTS[menu];
@@ -57,6 +57,7 @@ export function PanelView() {
             />
           )}
           <IconButton icon={isFullscreen ? Minimize2 : Maximize2} label={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'} onClick={toggleFullscreen} />
+          <IconButton icon={Moon} label="Dormir (modo dormir)" onClick={() => sleep()} />
           <IconButton icon={ChevronUp} label="Recolher" onClick={collapse} />
         </div>
       </header>
