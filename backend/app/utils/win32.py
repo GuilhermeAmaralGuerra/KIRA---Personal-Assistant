@@ -15,8 +15,12 @@ winmm = ctypes.windll.winmm
 # Assinaturas explícitas: evita truncar handles de 64 bits.
 user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT]
 kernel32.CreateMutexW.restype = wintypes.HANDLE
+user32.GetAsyncKeyState.restype = ctypes.c_short
 
 SPI_GETWORKAREA = 0x0030
+SM_SWAPBUTTON = 23
+VK_LBUTTON = 0x01
+VK_RBUTTON = 0x02
 SWP_NOZORDER = 0x0004
 SWP_NOACTIVATE = 0x0010
 DWMWA_WINDOW_CORNER_PREFERENCE = 33
@@ -118,6 +122,12 @@ def get_cursor_position() -> tuple[int, int]:
     point = wintypes.POINT()
     user32.GetCursorPos(ctypes.byref(point))
     return point.x, point.y
+
+
+def is_primary_button_down() -> bool:
+    """Botão principal do mouse pressionado agora (o direito, para quem inverteu os botões)."""
+    button = VK_RBUTTON if user32.GetSystemMetrics(SM_SWAPBUTTON) else VK_LBUTTON
+    return bool(user32.GetAsyncKeyState(button) & 0x8000)
 
 
 def get_work_area() -> Rect:

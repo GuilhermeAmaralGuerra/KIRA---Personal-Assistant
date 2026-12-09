@@ -6,7 +6,7 @@ import type { ChatMessage, ChatState, MemoryFileContent, Note, Reminder, Setting
 let settings: Settings = {
   user: { name: 'Visitante', accent: '#7c5cff', theme: 'dark', collapsed_display: 'clock', show_seconds: false, sounds: true, onboarded: false },
   assistant: { auto_collapse: true, collapse_delay_ms: 1200, always_on_top: true, start_with_windows: false, global_hotkey: true, display: '' },
-  sleep: { idle_enabled: true, idle_minutes: 15, schedule_enabled: false, start: '23:00', end: '07:00', wake_on_hover: true },
+  sleep: { idle_enabled: true, idle_minutes: 15, schedule_enabled: false, start: '23:00', end: '07:00', wake_on_hover: false },
   music: { folder: 'C:\\Users\\voce\\Music', volume: 0.7, shuffle: false, repeat: 'off' },
   ai: {
     model: 'default', effort: 'default', memory_enabled: true, privacy_acknowledged: false,
@@ -96,7 +96,7 @@ const handlers: Record<string, (...args: unknown[]) => unknown> = {
       hotkey: 'Ctrl+Alt+K',
       hotkey_active: false,
       startup_supported: false,
-      island_sizes: { collapsed: [360, 48], peek: [760, 224], panel: [940, 600], sleep: [112, 36] },
+      island_sizes: { collapsed: [360, 48], peek: [760, 224], panel: [940, 600], sleep: [64, 30] },
     },
   }),
   update_settings: (patch) => (settings = merge(settings, patch as SettingsPatch)),
@@ -216,6 +216,11 @@ const handlers: Record<string, (...args: unknown[]) => unknown> = {
   get_drives: () => [{ path: 'C:\\', label: 'C:', total: 476e9, used: 290e9, free: 186e9, percent: 61 }],
   get_storage_status: () => ({ status: 'idle', root: null, files: 0, bytes: 0, skipped: 0, elapsed_seconds: 0, error: null }),
   list_directory: (path) => ({ path, parent: null, entries: [] }),
+  // No navegador não dá para mover a janela: todo aperto vira clique (acorda).
+  sleep_drag: () => {
+    window.setTimeout(() => emitLocal('island', { drag_end: { moved: false } }), 50);
+    return null;
+  },
   get_displays: () => ({
     displays: [
       { id: '\\\\.\\DISPLAY1', label: 'Tela 1 (principal)', width: 1920, height: 1080, primary: true },

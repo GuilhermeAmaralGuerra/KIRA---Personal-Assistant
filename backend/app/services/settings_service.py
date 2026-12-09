@@ -52,8 +52,8 @@ def default_settings(music_folder: str) -> dict[str, Any]:
             "schedule_enabled": False,
             "start": "23:00",
             "end": "07:00",
-            # Acorda só de passar o mouse (desligado: só com clique ou Ctrl+Alt+K).
-            "wake_on_hover": True,
+            # Acorda só de passar o mouse. Desligado (padrão): só com clique ou Ctrl+Alt+K, e dá para arrastá-la.
+            "wake_on_hover": False,
         },
         "music": {
             "folder": music_folder,

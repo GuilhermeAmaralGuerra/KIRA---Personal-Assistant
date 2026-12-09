@@ -11,7 +11,7 @@ bulldog cartunesca que pisca, late e muda de expressão conforme o que está faz
 | **Expandida** | passar o mouse | saudação, **resposta rápida** (comando ou pergunta), player, atalhos para os menus e **lembretes que dispararam** |
 | **Painel** | clicar num menu | menus completos com barra lateral |
 | **Tela cheia** | botão ⤢ | o painel ocupando a tela, como janela comum (não fica por cima dos outros programas) |
-| **Dormindo** | botão 🌙, "dormir", sem uso ou horário de dormir | pílula mini com a KIRA cochilando ("zzz"), sem sons e sem buscas em segundo plano |
+| **Dormindo** | botão 🌙, "dormir", sem uso ou horário de dormir | pílula mini com a KIRA cochilando ("zzz"), **arrastável** (até para outra tela), sem sons e sem buscas em segundo plano |
 
 Atalhos: **Ctrl+Alt+K** de qualquer programa abre a **paleta de comandos**; dentro da KIRA, **Ctrl+K**; Esc fecha/recolhe.
 
@@ -22,9 +22,12 @@ resposta rápida ou pedindo no chat. Também dorme sozinha (Configurações → 
 - **sem uso**: depois de X minutos (1 a 120; padrão 15) com a pílula recolhida e sem você mexer nela;
 - **horário de dormir** (ex.: 23:00 às 07:00): nele, dorme 1 minuto depois do último uso e **acorda sozinha no fim**.
 
-Dormindo, a ilha vira uma pílula mini, os sons param e a consulta de música para. Acorda com **clique**, **passando o mouse**
-(dá para desligar), **Ctrl+Alt+K**, **lembretes** e **pedidos de confirmação**. Nunca cochila enquanto responde, espera uma
-confirmação ou mostra um lembrete, nem com o painel aberto.
+Dormindo, a ilha vira uma pílula mini, os sons param e a consulta de música para. Dá para **arrastar** a pílula para qualquer
+lugar, inclusive para outra tela: ao acordar, a KIRA vai para o topo da tela onde estava, e essa tela fica salva (Configurações →
+Tela da ilha). Acorda com **clique**, **Ctrl+Alt+K**, **lembretes** e **pedidos de confirmação**; "acordar ao passar o mouse" é
+opcional (desligado por padrão, porque impede o arraste). Nunca cochila enquanto responde, espera uma confirmação ou mostra um
+lembrete, nem com o painel aberto. O arraste é feito pelo Python (`Island.start_drag`), que move a janela junto com o mouse e
+diz no fim se foi arraste ou clique.
 
 ## Menus
 

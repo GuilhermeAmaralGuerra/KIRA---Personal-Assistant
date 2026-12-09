@@ -105,6 +105,10 @@ class Api:
     def set_mode(self, mode: str) -> dict[str, Any]:
         return self._handle(lambda: self._island.set_mode(mode))
 
+    def sleep_drag(self) -> dict[str, Any]:
+        """Modo dormir: botão do mouse apertado na pílula (arrastar ou, se não mexer, acordar)."""
+        return self._handle(self._island.start_drag)
+
     def get_displays(self) -> dict[str, Any]:
         """Telas conectadas, para escolher onde a ilha fica."""
         return self._handle(lambda: display_options(win32.list_monitors(), self._settings.get()["assistant"]["display"]))

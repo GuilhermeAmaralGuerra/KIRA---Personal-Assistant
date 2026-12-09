@@ -6,7 +6,8 @@
  *       └──── mouse sai ───┴──── mouse sai (se recolher automático e não fixado)
  *
  *   sleep (modo dormir) ──clique, mouse*, Ctrl+Alt+K, lembrete──▶ peek / panel
- *   (* "Acordar ao passar o mouse"; quem decide dormir sozinha é o useAutoSleep)
+ *   (* "Acordar ao passar o mouse", desligado por padrão: dormindo, ela pode ser arrastada.
+ *    Quem decide dormir sozinha é o useAutoSleep; ao acordar, o Python a leva ao topo da tela onde ela estava.)
  *
  * O frontend decide o modo; o Python só redimensiona a janela.
  *

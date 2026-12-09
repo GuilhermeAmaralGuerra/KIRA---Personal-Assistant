@@ -99,31 +99,36 @@
   box-shadow: 0 0 12px var(--accent);
 }
 
-/* ---- Modo dormir: pílula mini --------------------------------------------- */
+/* ---- Modo dormir: pílula mini (arrastável) ------------------------------- */
 .sleep {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  width: var(--island-sleep-w, 112px);
-  height: var(--island-sleep-h, 36px);
-  padding: 0 10px 0 6px;
+  gap: 1px;
+  width: var(--island-sleep-w, 64px);
+  height: var(--island-sleep-h, 30px);
+  padding: 0 4px 0 2px;
+  cursor: grab;
   opacity: 0.85;
+  touch-action: none;
 }
 
 .sleep:hover {
   opacity: 1;
 }
 
+.sleep:active {
+  cursor: grabbing;
+}
+
 .sleep__kira {
-  margin-top: 2px;
+  margin-top: 1px;
 }
 
 .sleep__zzz {
   display: flex;
   align-items: flex-end;
-  gap: 1px;
-  height: 22px;
+  height: 18px;
   color: var(--text-muted);
   font-family: var(--font-display);
   font-weight: 700;
@@ -137,23 +142,23 @@
 }
 
 .sleep__zzz span:nth-child(1) {
-  font-size: 9px;
+  font-size: 7px;
 }
 
 .sleep__zzz span:nth-child(2) {
-  font-size: 11px;
+  font-size: 9px;
   animation-delay: 0.6s;
 }
 
 .sleep__zzz span:nth-child(3) {
-  font-size: 13px;
+  font-size: 11px;
   animation-delay: 1.2s;
 }
 
 @keyframes sleep-z {
-  0% { opacity: 0; transform: translateY(4px); }
+  0% { opacity: 0; transform: translateY(3px); }
   25%, 60% { opacity: 0.9; }
-  100% { opacity: 0; transform: translateY(-8px); }
+  100% { opacity: 0; transform: translateY(-5px); }
 }
 
 @media (prefers-reduced-motion: reduce) {

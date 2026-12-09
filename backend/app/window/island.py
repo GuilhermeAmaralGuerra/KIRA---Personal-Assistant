@@ -17,6 +17,7 @@ Por que a animação fica suave
 import json
 import threading
 import time
+from collections.abc import Callable
 from enum import Enum
 from typing import Any
 
@@ -39,12 +40,14 @@ MODE_SIZES = {
     IslandMode.COLLAPSED: (360, 48),
     IslandMode.PEEK: (760, 224),
     IslandMode.PANEL: (940, 600),
-    IslandMode.SLEEP: (112, 36),
+    IslandMode.SLEEP: (64, 30),
 }
 TOP_MARGIN = 10
 ANIMATION_SECONDS = 0.22
 FRAME_SECONDS = 1 / 120
 HOVER_POLL_SECONDS = 0.06
+# Modo dormir: até quanto o mouse pode andar (px físicos) com o botão apertado e ainda ser um clique.
+DRAG_THRESHOLD_PX = 4
 
 
 def island_sizes() -> dict[str, list[int]]:
@@ -78,6 +81,24 @@ def display_options(monitors: list[Monitor], device: str) -> dict[str, Any]:
     }
 
 
+def monitor_at(monitors: list[Monitor], x: int, y: int) -> Monitor | None:
+    """A tela que contém o ponto; fora de todas (entre telas de tamanhos diferentes), a mais próxima."""
+    def distance(monitor: Monitor) -> int:
+        bounds = monitor.bounds
+        dx = max(bounds.left - x, 0, x - (bounds.right - 1))
+        dy = max(bounds.top - y, 0, y - (bounds.bottom - 1))
+        return dx * dx + dy * dy
+
+    return min(monitors, key=distance, default=None)
+
+
+def keep_inside(rect: Rect, area: Rect) -> Rect:
+    """Empurra o retângulo para dentro da área (a pílula nunca some para fora da tela)."""
+    left = max(area.left, min(rect.left, area.right - rect.width))
+    top = max(area.top, min(rect.top, area.bottom - rect.height))
+    return Rect(left, top, left + rect.width, top + rect.height)
+
+
 class Island:
     def __init__(
         self, title: str, url: str, background_color: str, always_on_top: bool, icon: str | None = None, display: str = ""
@@ -95,6 +116,7 @@ class Island:
         self._animation_lock = threading.Lock()
         self._hovering = False
         self._running = False
+        self._display_listener: Callable[[str], None] | None = None
 
     # ---- ciclo de vida -------------------------------------------------------
 
@@ -108,7 +130,7 @@ class Island:
             height=height,
             frameless=True,
             resizable=False,
-            min_size=(120, 32),  # o padrão (200x100) impediria a pílula compacta
+            min_size=(40, 24),  # o padrão (200x100) impediria as pílulas (a do modo dormir é bem pequena)
             easy_drag=False,
             text_select=True,
             on_top=self._always_on_top,
@@ -128,7 +150,10 @@ class Island:
     # ---- comandos vindos do frontend ----------------------------------------
 
     def set_mode(self, mode: str) -> None:
-        self._mode = IslandMode(mode)
+        new_mode = IslandMode(mode)
+        if self._mode == IslandMode.SLEEP and new_mode != IslandMode.SLEEP:
+            self._adopt_current_screen()  # acordou: fica na tela para onde foi arrastada
+        self._mode = new_mode
         win32.set_rounded_corners(self._hwnd, self._mode != IslandMode.FULLSCREEN)
         self._apply_on_top()
         self._animate_to(self._target_rect(self._mode))
@@ -145,6 +170,28 @@ class Island:
             # senão continua com o da anterior e fica cortado (ou sobra espaço).
             self.emit("island", {"fullscreen_size": self.fullscreen_size()})
             self._animate_to(self._target_rect(self._mode))
+
+    def set_display_listener(self, listener: Callable[[str], None]) -> None:
+        """Avisado quando a própria ilha muda de tela (arrastada dormindo), para salvar a escolha."""
+        self._display_listener = listener
+
+    def start_drag(self) -> None:
+        """Modo dormir: a pílula segue o mouse enquanto o botão estiver apertado.
+
+        O WebView não vê o arraste (a janela anda junto com o cursor), então quem decide é o Python:
+        no fim avisa o frontend se foi um arraste ou só um clique (que acorda a KIRA).
+        """
+        if self._mode != IslandMode.SLEEP or not self._hwnd:
+            return
+        with self._animation_lock:
+            self._animation_id += 1  # o arraste assume a janela (cancela uma animação em andamento)
+            drag_id = self._animation_id
+        start_cursor = win32.get_cursor_position()
+        start_rect = win32.get_window_rect(self._hwnd)
+        final = self._target_rect(IslandMode.SLEEP)
+        if (start_rect.width, start_rect.height) != (final.width, final.height):
+            start_rect = final  # ainda encolhendo para dormir: arrasta a pílula já no tamanho final
+        threading.Thread(target=self._run_drag, args=(drag_id, start_cursor, start_rect), daemon=True).start()
 
     def fullscreen_size(self) -> list[int]:
         """Tamanho da área útil da tela escolhida, em pixels CSS (o que o painel em tela cheia ocupa)."""
@@ -204,6 +251,39 @@ class Island:
                 return hwnd
             time.sleep(0.05)
         raise RuntimeError("Não foi possível localizar a janela da ilha.")
+
+    def _run_drag(self, drag_id: int, start_cursor: tuple[int, int], start_rect: Rect) -> None:
+        moved = False
+        monitors = win32.list_monitors()  # as telas não mudam durante o arraste
+        with win32.high_resolution_timer():
+            while win32.is_primary_button_down():
+                x, y = win32.get_cursor_position()
+                dx, dy = x - start_cursor[0], y - start_cursor[1]
+                if moved or abs(dx) + abs(dy) > DRAG_THRESHOLD_PX:
+                    moved = True
+                    target = Rect(start_rect.left + dx, start_rect.top + dy, start_rect.right + dx, start_rect.bottom + dy)
+                    screen = monitor_at(monitors, x, y)
+                    if screen:
+                        target = keep_inside(target, screen.bounds)
+                    if not self._apply_frame(drag_id, target):
+                        return  # acordou no meio do arraste (ex.: lembrete): a animação nova manda
+                time.sleep(FRAME_SECONDS)
+        self.emit("island", {"drag_end": {"moved": moved}})
+
+    def _adopt_current_screen(self) -> None:
+        """Se a pílula foi arrastada para outra tela, aquela passa a ser a tela da ilha (e é salva)."""
+        if not self._hwnd:
+            return
+        monitors = win32.list_monitors()
+        rect = win32.get_window_rect(self._hwnd)
+        here = monitor_at(monitors, (rect.left + rect.right) // 2, (rect.top + rect.bottom) // 2)
+        current = pick_monitor(monitors, self._display)
+        if not here or not current or here.device == current.device:
+            return
+        self._display = here.device
+        self.emit("island", {"fullscreen_size": self.fullscreen_size()})
+        if self._display_listener:
+            self._display_listener(here.device)
 
     def _work_area(self) -> Rect:
         monitor = pick_monitor(win32.list_monitors(), self._display)

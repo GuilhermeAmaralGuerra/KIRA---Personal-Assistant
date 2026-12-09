@@ -67,6 +67,8 @@ async function call<T>(method: string, ...args: unknown[]): Promise<T> {
 export const bridge = {
   getBootstrap: () => call<Bootstrap>('get_bootstrap'),
   setMode: (mode: IslandMode) => call<null>('set_mode', mode),
+  /** Modo dormir: botão apertado na pílula. O Python move a janela com o mouse e avisa no canal "island" (drag_end). */
+  sleepDrag: () => call<null>('sleep_drag'),
   quitApp: () => call<null>('quit_app'),
   getDisplays: () => call<DisplayOptions>('get_displays'),
   openUrl: (url: string) => call<null>('open_url', url),

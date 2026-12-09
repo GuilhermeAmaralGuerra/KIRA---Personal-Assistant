@@ -23,7 +23,7 @@ export function SleepSettings() {
     <Section title="Modo dormir">
       <SettingRow
         label="Dormir agora"
-        description="A ilha vira uma pílula mini com a KIRA cochilando: sem sons e sem buscas em segundo plano. Lembretes e pedidos de confirmação a acordam."
+        description="A ilha vira uma pílula mini com a KIRA cochilando (sem sons nem buscas em segundo plano). Arraste-a para qualquer lugar, até para outra tela: ela acorda no topo da tela onde estiver. Clique para acordar; lembretes e pedidos de confirmação também a acordam."
       >
         <Button icon={Moon} onClick={() => goToSleep()}>
           Dormir
@@ -70,7 +70,10 @@ export function SleepSettings() {
           </div>
         </SettingRow>
       )}
-      <SettingRow label="Acordar ao passar o mouse" description="Desligado: ela só acorda com um clique na pílula ou com Ctrl+Alt+K.">
+      <SettingRow
+        label="Acordar ao passar o mouse"
+        description="Desligado (padrão): ela só acorda com clique ou Ctrl+Alt+K. Ligado, ela acorda antes de você conseguir arrastá-la."
+      >
         <Toggle label="Acordar ao passar o mouse" checked={sleep.wake_on_hover} onChange={(wake_on_hover) => save({ wake_on_hover })} />
       </SettingRow>
     </Section>
