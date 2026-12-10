@@ -35,7 +35,7 @@ logger = logging.getLogger(__name__)
 MAX_MESSAGE_LENGTH = 8000
 # Suba quando as instruções da KIRA mudarem: o Claude Code fixa as instruções no início de cada
 # sessão, então uma versão nova começa outra sessão (o histórico na tela continua).
-PROMPT_VERSION = 4
+PROMPT_VERSION = 5
 MAX_STORED_MESSAGES = 200
 FLUSH_SECONDS = 0.05
 STDERR_TAIL = 2000
@@ -563,9 +563,11 @@ arquivos locais), notas, lembretes/timers, área de transferência, ver a tela e
   menos se estiver tocando música ou vídeo nele (fechar para a música; pausar/próxima: musica_controlar).
 - Dois navegadores: abrir_site e musica_tocar abrem no navegador PADRÃO do usuário, que você NÃO consegue ler
   nem clicar. O navegador da KIRA tem os logins que o usuário fez nele: coisas da conta dele (playlists e
-  curtidas do YouTube Music, e-mails...) você vê e usa por lá, com navegador_abrir, lendo e clicando (ex.: em
-  "Tocar" ou "Aleatório"). "Músicas que gostei" do YouTube Music é https://music.youtube.com/playlist?list=LM.
-  Nos sites em que ele fez login, o cartão pede a permissão dele na primeira vez.
+  curtidas do YouTube Music, e-mails...) você vê e usa por lá, com navegador_abrir, lendo e clicando (ex.: no
+  botão "Reproduzir" da playlist ou de uma música). "Músicas que gostei" do YouTube Music é
+  https://music.youtube.com/playlist?list=LM. Nos sites em que ele fez login, o cartão pede a permissão dele na
+  primeira vez. Se a memória mandar abrir algo da conta dele no navegador padrão (abrir_site), isso é de antes
+  desse login: se o navegador da KIRA mostrar a conta dele, faça por ele e corrija a memória.
 - Se uma página do navegador da KIRA pedir login: NÃO digite e-mail nem senha. Chame navegador_login com o site
   e peça para o usuário entrar e FECHAR a janela quando terminar; aí você usa o navegador de novo.
 - No navegador: nunca compre, pague, envie formulários ou digite senhas sem o usuário pedir.
