@@ -5,6 +5,9 @@ Cada ferramenta declara:
   "sempre permitir") ou "danger" (pede confirmação sempre). Pode depender dos argumentos.
 - `label`: frase curta para o cartão de ação no chat ("Abrindo Spotify").
 - `confirm`: texto da pergunta de confirmação.
+- `remember` (opcional): o que o "sempre" grava, quando ele vale só para estes argumentos (ex.: um
+  site). Sem isso, "sempre permitir" vale para a ferramenta inteira. `allow_label`/`always_label`
+  trocam o texto dos botões ("Só agora", "Sempre no youtube.com").
 """
 
 import os
@@ -69,6 +72,9 @@ class Tool:
     risk: Risk = FREE
     label: Text = ""
     confirm: Text = ""
+    remember: Callable[[dict[str, Any]], None] | None = None
+    allow_label: Text = ""
+    always_label: Text = ""
 
     def risk_for(self, arguments: dict[str, Any]) -> str:
         return self.risk(arguments) if callable(self.risk) else self.risk
@@ -80,6 +86,13 @@ class Tool:
     def confirm_for(self, arguments: dict[str, Any]) -> str:
         value = self.confirm(arguments) if callable(self.confirm) else self.confirm
         return value or f"Permitir: {self.label_for(arguments)}?"
+
+    def button_labels(self, arguments: dict[str, Any]) -> dict[str, str]:
+        labels = {
+            "allow_label": self.allow_label(arguments) if callable(self.allow_label) else self.allow_label,
+            "always_label": self.always_label(arguments) if callable(self.always_label) else self.always_label,
+        }
+        return {key: value for key, value in labels.items() if value}
 
     def mcp_definition(self) -> dict[str, Any]:
         return {"name": self.name, "title": self.title, "description": self.description, "inputSchema": self.schema}

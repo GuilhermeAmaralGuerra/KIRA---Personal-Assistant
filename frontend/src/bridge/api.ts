@@ -107,7 +107,9 @@ export const bridge = {
   routines: () => call<Routine[]>('routines'),
   browserStatus: () => call<BrowserStatus>('browser_status'),
   browserClose: () => call<null>('browser_close'),
-  browserClear: () => call<null>('browser_clear'),
+  browserClear: () => call<Settings>('browser_clear'),
+  /** Abre o navegador da KIRA como um navegador normal, para o usuário entrar nas contas dele. */
+  browserLogin: (url = '') => call<null>('browser_login', url),
   clipboardClear: () => call<null>('clipboard_clear'),
 
   memorySummary: () => call<MemorySummary>('memory_summary'),

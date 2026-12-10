@@ -234,11 +234,14 @@ def write_clipboard_text(text: str) -> None:
 # ---- tela ----------------------------------------------------------------------------------------
 
 
-def screenshot_png_base64(max_width: int = 1568) -> tuple[str, tuple[int, int]]:
-    """Print da tela principal, reduzido para não gastar o limite do plano à toa."""
+def screenshot_png_base64(
+    max_width: int = 1568, bbox: tuple[int, int, int, int] | None = None
+) -> tuple[str, tuple[int, int]]:
+    """Print de uma área da tela (em pixels físicos; sem área: a tela principal), reduzido para não
+    gastar o limite do plano à toa."""
     from PIL import ImageGrab
 
-    image = ImageGrab.grab()
+    image = ImageGrab.grab(bbox=bbox, all_screens=bbox is not None)
     if image.width > max_width:
         image = image.resize((max_width, round(image.height * max_width / image.width)))
     buffer = io.BytesIO()

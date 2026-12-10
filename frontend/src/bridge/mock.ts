@@ -10,10 +10,12 @@ let settings: Settings = {
   music: { folder: 'C:\\Users\\voce\\Music', volume: 0.7, shuffle: false, repeat: 'off' },
   ai: {
     model: 'default', effort: 'default', memory_enabled: true, privacy_acknowledged: false,
-    always_allow: [], browser_visible: true, clipboard_history: true, extra_mcp_servers: '{}',
+    always_allow: [], browser_visible: true, browser_account_sites: [], browser_allowed_sites: [],
+    clipboard_history: true, extra_mcp_servers: '{}',
   },
 };
 let notes: Note[] = [];
+let mockLoginOpen = false;
 
 const nowIso = () => new Date().toISOString();
 let chat: ChatState = { conversation_id: 'mock', messages: [], replying: false, live: null, rate_limit: null };
@@ -151,9 +153,24 @@ const handlers: Record<string, (...args: unknown[]) => unknown> = {
   reminder_dismiss: (id) => (reminders = reminders.map((r) => (r.id === id ? { ...r, status: 'done' } : r))).find((r) => r.id === id),
   reminder_snooze: (id) => reminders.find((r) => r.id === id),
   routines: () => [{ nome: 'Bom dia', passos: 4 }, { nome: 'Modo foco', passos: 3 }],
-  browser_status: () => ({ available: true, browser: 'msedge', running: false, profile_dir: '(navegador)/.kira/navegador' }),
+  browser_status: () => ({ available: true, browser: 'msedge', running: false, login_open: mockLoginOpen, profile_dir: '(navegador)/.kira/navegador' }),
   browser_close: () => null,
-  browser_clear: () => null,
+  browser_clear: () => {
+    settings = { ...settings, ai: { ...settings.ai, browser_account_sites: [], browser_allowed_sites: [] } };
+    return settings;
+  },
+  browser_login: () => {
+    // Simula o usuário entrando no YouTube Music e fechando a janela 3 s depois.
+    mockLoginOpen = true;
+    window.setTimeout(() => {
+      mockLoginOpen = false;
+      const sites = [...new Set([...settings.ai.browser_account_sites, 'youtube.com', 'google.com'])].sort();
+      settings = { ...settings, ai: { ...settings.ai, browser_account_sites: sites } };
+      emitLocal('settings', { ai: { browser_account_sites: sites } });
+      emitLocal('browser', { login_open: false, sites: ['google.com', 'youtube.com'] });
+    }, 3000);
+    return null;
+  },
   clipboard_clear: () => null,
   memory_summary: () => {
     const files = Object.keys(memoryFiles).map((path) => {

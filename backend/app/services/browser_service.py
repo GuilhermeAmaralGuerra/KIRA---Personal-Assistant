@@ -1,8 +1,12 @@
 """Navegador da KIRA: controla o Edge (ou Chrome) instalado, pelo Chrome DevTools Protocol.
 
 É o mesmo protocolo que o Playwright usa por baixo, sem os ~117 MB dele. Cuidados:
-- perfil SEPARADO do usuário (data/.kira/navegador): a KIRA não vê as abas, senhas nem
-  cookies do navegador dele; se ela precisar de login num site, o usuário entra uma vez ali;
+- perfil SEPARADO do usuário (.kira/navegador na pasta de dados): a KIRA não vê as abas, senhas
+  nem cookies do navegador dele. O Edge também não entra sozinho na conta Microsoft do Windows,
+  não sincroniza nem importa cookies/senhas de outros navegadores (LAUNCH_FLAGS);
+- logins: o usuário entra nas contas numa janela NORMAL desse perfil (open_login), sem o controle
+  remoto ligado (o Google recusa login em navegador controlado). Quando ela fecha, os sites em que
+  ele navegou viram "sites com a sua conta", e a KIRA pede permissão antes de usá-los;
 - janela visível por padrão (dá para acompanhar o que ela faz e resolver verificações
   "sou humano", que a KIRA nunca tenta burlar);
 - todo o texto das páginas volta marcado como conteúdo de terceiros.
@@ -17,13 +21,18 @@ import logging
 import os
 import shutil
 import subprocess
+import threading
 import time
 import urllib.request
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
 import websocket
+
+from app.services.browser_sites import chrome_time, visited_sites
+from app.utils import windows_apps
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +42,24 @@ SETTLE_SECONDS = 1.2
 MAX_TEXT = 5000
 MAX_ELEMENTS = 120
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+# Recursos do Edge desligados no perfil da KIRA (no Chrome, nomes desconhecidos são ignorados).
+# Só vale o ÚLTIMO --disable-features da linha de comando: todos ficam juntos aqui.
+DISABLED_FEATURES = [
+    "msEdgeSidebarV2",
+    "msImplicitSignin",  # entrar sozinho na conta Microsoft do Windows
+    "msEdgeContinuousCookiesImport", "msEdgeContinuousPasswordImport", "msEdgeContinuousHistoryImport",
+    "msEdgeContinuousFavoritesImport", "msEdgeContinuousAutofillImport", "msEdgeContinuousPaymentsImport",
+    "msEdgeContinuousExtensionsImport", "msEdgeImportCookiesFromChrome", "msEdgeImportOpenTabs",
+    "msLightningImportStartTrigger",
+]
+LAUNCH_FLAGS = [
+    "--no-first-run", "--no-default-browser-check", "--disable-sync", "--disable-features=" + ",".join(DISABLED_FEATURES),
+]
+LOGIN_OPEN_MESSAGE = (
+    "A janela do navegador da KIRA está aberta para o usuário fazer login. Quando ele terminar, ele precisa FECHAR "
+    "essa janela; depois disso você consegue usar o navegador de novo."
+)
 
 BROWSER_CANDIDATES = [
     Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Microsoft/Edge/Application/msedge.exe",
@@ -100,14 +127,29 @@ def find_browser() -> Path | None:
     return next((path for path in BROWSER_CANDIDATES if path.exists()), None)
 
 
+LoginListener = Callable[[set[str]], None]
+
+
 class BrowserService:
-    def __init__(self, profile_dir: Path, visible: callable = lambda: True) -> None:  # type: ignore[valid-type]
+    def __init__(
+        self,
+        profile_dir: Path,
+        visible: Callable[[], bool] = lambda: True,
+        on_login_closed: LoginListener | None = None,
+    ) -> None:
         self._profile_dir = profile_dir
         self._visible = visible
+        self._on_login_closed = on_login_closed
         self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="kira-navegador")
         self._process: subprocess.Popen | None = None
         self._socket: websocket.WebSocket | None = None
+        self._port: int | None = None
         self._next_id = 0
+        # Janela de login (sem controle remoto) e a hora em que abriu, para ler o histórico depois.
+        self._login_process: subprocess.Popen | None = None
+        self._login_started = 0
+        # Sites com a conta do usuário que ele permitiu "só agora": valem até o navegador fechar.
+        self._session_sites: set[str] = set()
 
     # ---- API (thread-safe: tudo passa pela thread do navegador) ---------------------------
 
@@ -117,8 +159,28 @@ class BrowserService:
             "available": browser is not None,
             "browser": browser.stem if browser else None,
             "running": self._process is not None and self._process.poll() is None,
+            "login_open": self.login_open(),
             "profile_dir": str(self._profile_dir),
         }
+
+    def login_open(self) -> bool:
+        process = self._login_process
+        return process is not None and process.poll() is None
+
+    def open_login(self, url: str = "") -> None:
+        """Abre o navegador da KIRA como um navegador normal, para o usuário entrar nas contas dele."""
+        self._run(self._open_login, url)
+
+    def allow_for_session(self, site: str) -> None:
+        if site:
+            self._session_sites.add(site)
+
+    def allowed_now(self, site: str) -> bool:
+        return site in self._session_sites
+
+    def current_url(self) -> str:
+        """Endereço da página aberta agora ("" se o navegador da KIRA não estiver aberto)."""
+        return self._run(self._current_url)
 
     def open(self, url: str) -> dict[str, Any]:
         return self._run(self._open, url)
@@ -152,6 +214,7 @@ class BrowserService:
 
     def clear_profile(self) -> None:
         self._run(self._close)
+        self._run(self._close_login)
         if self._profile_dir.exists():
             shutil.rmtree(self._profile_dir, ignore_errors=True)
 
@@ -174,16 +237,14 @@ class BrowserService:
             except (OSError, websocket.WebSocketException, ValueError):
                 pass  # janela fechada pelo usuário: reabre
         self._close()
+        self._wait_login_closed()
         browser = find_browser()
         if browser is None:
             raise ValueError("Não achei o Microsoft Edge nem o Google Chrome instalados neste PC.")
         self._profile_dir.mkdir(parents=True, exist_ok=True)
         port_file = self._profile_dir / "DevToolsActivePort"
         port_file.unlink(missing_ok=True)
-        arguments = [
-            str(browser), f"--user-data-dir={self._profile_dir}", "--remote-debugging-port=0",
-            "--no-first-run", "--no-default-browser-check", "--disable-features=msEdgeSidebarV2", "about:blank",
-        ]
+        arguments = [str(browser), f"--user-data-dir={self._profile_dir}", "--remote-debugging-port=0", *LAUNCH_FLAGS, "about:blank"]
         if not self._visible():
             arguments.insert(1, "--headless=new")
         self._process = subprocess.Popen(arguments, creationflags=_NO_WINDOW)
@@ -191,8 +252,13 @@ class BrowserService:
         while time.monotonic() < deadline and not port_file.exists():
             time.sleep(0.1)
         if not port_file.exists():
-            raise ValueError("O navegador não abriu a tempo. Tente de novo.")
+            # Outra janela deste perfil aberta (ex.: a de login de uma sessão anterior) "engole" a nova.
+            raise ValueError(
+                "O navegador não abriu a tempo. Se houver uma janela do navegador da KIRA aberta para login, "
+                "feche-a e tente de novo."
+            )
         port = int(port_file.read_text(encoding="utf-8").splitlines()[0])
+        self._port = port
         page_url = None
         while time.monotonic() < deadline and not page_url:
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list", timeout=5) as response:  # noqa: S310 - local
@@ -236,6 +302,68 @@ class BrowserService:
                 pass
             time.sleep(0.25)
         time.sleep(SETTLE_SECONDS)
+
+    def _current_url(self) -> str:
+        if self._socket is None or self._process is None or self._process.poll() is not None:
+            return ""
+        try:
+            return str(self._evaluate("location.href") or "")
+        except (OSError, websocket.WebSocketException, ValueError):
+            return ""
+
+    # ---- janela de login (sem controle remoto) ---------------------------------------------
+
+    def _open_login(self, url: str) -> None:
+        browser = find_browser()
+        if browser is None:
+            raise ValueError("Não achei o Microsoft Edge nem o Google Chrome instalados neste PC.")
+        target = url.strip() if url and url.strip().lower().startswith(("http://", "https://")) else ""
+        arguments = [str(browser), f"--user-data-dir={self._profile_dir}", *LAUNCH_FLAGS, *([target] if target else [])]
+        if self.login_open():
+            # Já aberta: o navegador só abre a página numa aba nova dessa mesma janela.
+            if target:
+                subprocess.Popen(arguments, creationflags=_NO_WINDOW)
+            return
+        self._close()  # o mesmo perfil não abre duas vezes; e assim os cookies ficam salvos
+        self._profile_dir.mkdir(parents=True, exist_ok=True)
+        self._login_started = chrome_time()
+        process = subprocess.Popen(arguments, creationflags=_NO_WINDOW)
+        self._login_process = process
+        threading.Thread(target=self._watch_login, args=(process, self._login_started), name="kira-login", daemon=True).start()
+
+    def _watch_login(self, process: subprocess.Popen, started: int) -> None:
+        """Quando a janela de login fecha, descobre em quais sites o usuário entrou e avisa."""
+        process.wait()
+        if self._login_process is process:
+            self._login_process = None
+        time.sleep(0.5)  # o navegador termina de soltar o histórico
+        sites = visited_sites(self._profile_dir, started)
+        logger.info("Janela de login do navegador da KIRA fechada. Sites: %s", ", ".join(sorted(sites)) or "nenhum")
+        if self._on_login_closed:
+            try:
+                self._on_login_closed(sites)
+            except Exception:  # noqa: BLE001
+                logger.warning("Falha ao registrar os sites com login", exc_info=True)
+
+    def _wait_login_closed(self) -> None:
+        """A KIRA só controla o navegador com a janela de login fechada (é o mesmo perfil)."""
+        process = self._login_process
+        if process is None or process.poll() is not None:
+            return
+        if windows_apps.process_has_window(process.pid):
+            raise ValueError(LOGIN_OPEN_MESSAGE)
+        # Sem janela: o navegador ficou rodando escondido depois de fechada. Encerra.
+        self._close_login()
+
+    def _close_login(self) -> None:
+        process = self._login_process
+        if process is None or process.poll() is not None:
+            return
+        process.terminate()
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            process.kill()
 
     def _open(self, url: str) -> dict[str, Any]:
         self._ensure()
@@ -332,12 +460,32 @@ class BrowserService:
                 pass
             self._socket = None
         if self._process is not None and self._process.poll() is None:
-            self._process.terminate()
-            try:
-                self._process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                self._process.kill()
+            # Fechar "pelo X" grava cookies e logins no disco; matar o processo pode perdê-los.
+            if not self._close_gracefully():
+                self._process.terminate()
+                try:
+                    self._process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    self._process.kill()
         self._process = None
+        self._port = None
+        self._session_sites.clear()
+
+    def _close_gracefully(self) -> bool:
+        if self._process is None or not self._port:
+            return False
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{self._port}/json/version", timeout=3) as response:  # noqa: S310 - local
+                browser_url = json.loads(response.read().decode("utf-8"))["webSocketDebuggerUrl"]
+            connection = websocket.create_connection(browser_url, timeout=5, suppress_origin=True)
+            try:
+                connection.send(json.dumps({"id": 1, "method": "Browser.close"}))
+            finally:
+                connection.close()
+            self._process.wait(timeout=8)
+            return True
+        except (OSError, ValueError, KeyError, websocket.WebSocketException, subprocess.TimeoutExpired):
+            return False
 
 
 def format_snapshot(data: dict[str, Any], limit_elements: int = MAX_ELEMENTS) -> str:

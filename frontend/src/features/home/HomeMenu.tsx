@@ -1,8 +1,9 @@
-import { AlarmClock, ArrowRight, Cpu, MemoryStick, Music2, Play, Sparkles, StickyNote } from 'lucide-react';
+import { AlarmClock, ArrowRight, Cpu, Globe, LogIn, MemoryStick, Music2, Play, Sparkles, StickyNote } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 
 import { bridge } from '../../bridge/api';
 import type { Note, Reminder, Routine } from '../../bridge/types';
+import { Button } from '../../components/Button';
 import { Kira } from '../../components/Kira';
 import { Meter } from '../../components/layout';
 import { useClock } from '../../hooks/useClock';
@@ -15,6 +16,7 @@ import { useChat } from '../chat/ChatProvider';
 import { MiniPlayer } from '../music/MiniPlayer';
 import { Onboarding } from './Onboarding';
 import { useActiveMedia } from '../music/useActiveMedia';
+import { useKiraBrowser } from '../settings/useKiraBrowser';
 
 export function HomeMenu() {
   const { settings, app } = useSettings();
@@ -26,6 +28,8 @@ export function HomeMenu() {
   const [reminders, setReminders] = useState<Reminder[] | null>(null);
   const [routines, setRoutines] = useState<Routine[]>([]);
   const { send, mood, isReplying, dataVersion } = useChat();
+  const { status: browser, openLogin } = useKiraBrowser();
+  const accountSites = settings.ai.browser_account_sites;
 
   useEffect(() => {
     // Depois da animação de abertura, para não disputar o processador com ela.
@@ -113,6 +117,19 @@ export function HomeMenu() {
               ))}
             </div>
           )}
+        </HomeCard>
+
+        <HomeCard icon={Globe} title={`Navegador da ${app.assistant_name}`} target="settings" onOpen={openMenu}>
+          <p className="muted">
+            {accountSites.length
+              ? `Logada em ${accountSites.slice(0, 3).join(', ')}${accountSites.length > 3 ? '…' : ''}. Ela pede sua permissão antes de usar.`
+              : 'Entre nas suas contas (YouTube Music, Gmail...) para a KIRA usar, sempre com a sua permissão.'}
+          </p>
+          <div>
+            <Button icon={LogIn} disabled={!browser?.available || browser.login_open} onClick={openLogin}>
+              {browser?.login_open ? 'Janela aberta' : 'Fazer login'}
+            </Button>
+          </div>
         </HomeCard>
 
         <HomeCard icon={StickyNote} title="Notas" target="notes" onOpen={openMenu}>

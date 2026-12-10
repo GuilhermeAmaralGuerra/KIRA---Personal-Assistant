@@ -12,6 +12,8 @@ from dataclasses import dataclass
 
 import psutil
 
+from app.utils import win32
+
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 user32 = ctypes.windll.user32
 dwmapi = ctypes.windll.dwmapi
@@ -106,14 +108,8 @@ WS_EX_TOOLWINDOW = 0x00000080
 DWMWA_CLOAKED = 14
 SW_MINIMIZE, SW_MAXIMIZE, SW_RESTORE = 6, 3, 9
 WM_CLOSE = 0x0010
-MONITOR_DEFAULTTONEAREST = 2
 user32.GetWindowLongW.restype = ctypes.c_long
-user32.MonitorFromWindow.restype = wintypes.HMONITOR
 user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT]
-
-
-class _MONITORINFO(ctypes.Structure):
-    _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD)]
 
 
 @dataclass(frozen=True)
@@ -180,13 +176,29 @@ def show_window(hwnd: int, command: int) -> None:
     user32.ShowWindow(hwnd, command)
 
 
+def process_has_window(pid: int) -> bool:
+    """O processo tem alguma janela visível com título (ex.: o navegador ainda aberto na tela)?"""
+    found = False
+
+    def visit(hwnd: int, _: int) -> bool:
+        nonlocal found
+        owner = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if owner.value == pid and user32.IsWindowVisible(hwnd) and user32.GetWindowTextLengthW(hwnd) > 0:
+            found = True
+            return False  # para a enumeração
+        return True
+
+    user32.EnumWindows(_WNDENUMPROC(visit), 0)
+    return found
+
+
 def snap_window(hwnd: int, side: str) -> None:
     """Encaixa a janela na metade esquerda/direita da tela onde ela está."""
-    monitor = user32.MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST)
-    info = _MONITORINFO()
-    info.cbSize = ctypes.sizeof(info)
-    user32.GetMonitorInfoW(monitor, ctypes.byref(info))
-    work = info.rcWork
+    monitor = win32.monitor_of_window(hwnd)
+    if monitor is None:
+        raise ValueError("Não achei a tela dessa janela.")
+    work = monitor.work_area
     half = (work.right - work.left) // 2
     left = work.left if side == "esquerda" else work.left + half
     user32.ShowWindow(hwnd, SW_RESTORE)

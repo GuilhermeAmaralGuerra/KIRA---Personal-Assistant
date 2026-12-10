@@ -111,7 +111,19 @@ def main() -> None:
         sequence=system_control.clipboard_sequence,
         enabled=lambda: settings_service.get()["ai"]["clipboard_history"],
     )
-    browser = BrowserService(config.BROWSER_PROFILE_DIR, visible=lambda: settings_service.get()["ai"]["browser_visible"])
+
+    def remember_login_sites(sites: set[str]) -> None:
+        """A janela de login do navegador da KIRA fechou: os sites onde o usuário entrou pedem permissão."""
+        current = settings_service.get()["ai"]["browser_account_sites"]
+        saved = settings_service.update({"ai": {"browser_account_sites": sorted(set(current) | sites)}})["ai"]
+        island.emit("settings", {"ai": {"browser_account_sites": saved["browser_account_sites"]}})
+        island.emit("browser", {"login_open": False, "sites": sorted(sites)})
+
+    browser = BrowserService(
+        config.BROWSER_PROFILE_DIR,
+        visible=lambda: settings_service.get()["ai"]["browser_visible"],
+        on_login_closed=remember_login_sites,
+    )
 
     context = ToolContext(
         services={

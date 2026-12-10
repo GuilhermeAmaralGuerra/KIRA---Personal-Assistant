@@ -1,9 +1,9 @@
 /** Configurações do assistente: ações e permissões, navegador, área de transferência, conectores, atalho e sons. */
-import { Ban, Check, CircleAlert, Eraser, Globe, Plug, ShieldCheck, X } from 'lucide-react';
+import { Ban, Check, CircleAlert, Eraser, Globe, LogIn, Plug, ShieldCheck, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
 import { bridge, errorMessage } from '../../bridge/api';
-import type { ActionLogEntry, BrowserStatus, ToolInfo } from '../../bridge/types';
+import type { ActionLogEntry, ToolInfo } from '../../bridge/types';
 import { Button } from '../../components/Button';
 import { Toggle } from '../../components/controls';
 import { Section, SettingRow } from '../../components/layout';
@@ -11,6 +11,7 @@ import { useNotify } from '../../state/NotifyProvider';
 import { useSettings } from '../../state/SettingsProvider';
 import { cn } from '../../utils/cn';
 import { formatDateTime } from '../../utils/format';
+import { useKiraBrowser } from './useKiraBrowser';
 
 const MCP_EXAMPLE = `{
   "agenda": { "command": "npx", "args": ["-y", "pacote-do-servidor-mcp"] },
@@ -25,15 +26,15 @@ export function AssistantSettings() {
   const { ai, assistant, user } = settings;
   const [catalog, setCatalog] = useState<ToolInfo[]>([]);
   const [log, setLog] = useState<ActionLogEntry[]>([]);
-  const [browser, setBrowser] = useState<BrowserStatus | null>(null);
+  const { status: browser, refresh: refreshBrowser, openLogin } = useKiraBrowser();
   const [mcpText, setMcpText] = useState(ai.extra_mcp_servers === '{}' ? '' : ai.extra_mcp_servers);
   const [confirmClearBrowser, setConfirmClearBrowser] = useState(false);
 
   const refresh = useCallback(() => {
     bridge.toolsCatalog().then(setCatalog).catch(() => undefined);
     bridge.actionsLog().then(setLog).catch(() => undefined);
-    bridge.browserStatus().then(setBrowser).catch(() => undefined);
-  }, []);
+    refreshBrowser();
+  }, [refreshBrowser]);
 
   useEffect(() => refresh(), [refresh]);
 
@@ -46,6 +47,12 @@ export function AssistantSettings() {
         refresh();
       })
       .catch((error) => notify.error(errorMessage(error)));
+
+  const accountSites = ai.browser_account_sites;
+  const allowedSites = ai.browser_allowed_sites;
+  const forgetSite = (site: string) =>
+    void update({ ai: { browser_account_sites: accountSites.filter((s) => s !== site), browser_allowed_sites: allowedSites.filter((s) => s !== site) } });
+  const askAgain = (site: string) => void update({ ai: { browser_allowed_sites: allowedSites.filter((s) => s !== site) } });
 
   const saveMcp = async () => {
     const text = mcpText.trim() || '{}';
@@ -109,7 +116,7 @@ export function AssistantSettings() {
           label="Navegador"
           description={
             browser?.available
-              ? `Usa o ${browser.browser === 'chrome' ? 'Google Chrome' : 'Microsoft Edge'} instalado, com um perfil só da KIRA (não vê suas abas, senhas nem cookies).`
+              ? `Usa o ${browser.browser === 'chrome' ? 'Google Chrome' : 'Microsoft Edge'} instalado, com um perfil só da KIRA: não vê suas abas, senhas nem cookies, e não entra sozinho na sua conta Microsoft.`
               : 'Instale o Microsoft Edge ou o Google Chrome para a KIRA navegar.'
           }
         >
@@ -120,7 +127,7 @@ export function AssistantSettings() {
             {confirmClearBrowser ? (
               <>
                 <Button onClick={() => setConfirmClearBrowser(false)}>Cancelar</Button>
-                <Button variant="danger" onClick={() => { setConfirmClearBrowser(false); void act(bridge.browserClear(), 'Dados do navegador da KIRA apagados.'); }}>
+                <Button variant="danger" onClick={() => { setConfirmClearBrowser(false); void act(bridge.browserClear().then(replace), 'Dados do navegador da KIRA apagados.'); }}>
                   Apagar
                 </Button>
               </>
@@ -131,6 +138,47 @@ export function AssistantSettings() {
             )}
           </div>
         </SettingRow>
+        <SettingRow
+          label="Entrar nas suas contas"
+          description="Abre o navegador da KIRA como um navegador normal, sem o controle dela. Entre no YouTube Music, Gmail ou onde quiser e feche a janela ao terminar: a KIRA passa a usar esses logins, sempre pedindo sua permissão antes de usar cada site."
+        >
+          <Button icon={LogIn} disabled={!browser?.available || browser.login_open} onClick={openLogin}>
+            {browser?.login_open ? 'Janela aberta' : 'Fazer login'}
+          </Button>
+        </SettingRow>
+        <SettingRow
+          label="Sites com a sua conta"
+          description={
+            accountSites.length
+              ? 'A KIRA pergunta antes de usar a sua conta nestes sites. Saiu da conta em algum? Clique no X.'
+              : 'Nenhum ainda: aparecem aqui quando você fecha a janela de login.'
+          }
+        >
+          <div className="chips">
+            {accountSites.map((site) => (
+              <span key={site} className="chip chip--removable">
+                {site}
+                <button type="button" aria-label={`Esquecer ${site}`} onClick={() => forgetSite(site)}>
+                  <X size={11} aria-hidden />
+                </button>
+              </span>
+            ))}
+          </div>
+        </SettingRow>
+        {allowedSites.length > 0 && (
+          <SettingRow label="Sempre permitidos" description="Nestes, a KIRA usa a sua conta sem perguntar. Clique no X para ela voltar a perguntar.">
+            <div className="chips">
+              {allowedSites.map((site) => (
+                <span key={site} className="chip chip--removable">
+                  {site}
+                  <button type="button" aria-label={`Voltar a perguntar: ${site}`} onClick={() => askAgain(site)}>
+                    <X size={11} aria-hidden />
+                  </button>
+                </span>
+              ))}
+            </div>
+          </SettingRow>
+        )}
         <SettingRow label="Mostrar a janela do navegador" description="Recomendado: você vê o que a KIRA faz e resolve verificações “sou humano”.">
           <Toggle label="Mostrar a janela do navegador" checked={ai.browser_visible} onChange={(browser_visible) => void update({ ai: { browser_visible } })} />
         </SettingRow>

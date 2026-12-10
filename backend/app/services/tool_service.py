@@ -92,10 +92,13 @@ class ToolService:
             "started_at": _now(),
         }
 
-        if confirm and self._needs_confirmation(name, risk):
-            decision = self._ask(action, tool.confirm_for(arguments), allow_always=risk == CONFIRM)
+        if confirm and self._needs_confirmation(tool, risk):
+            decision = self._ask(action, tool.confirm_for(arguments), allow_always=risk == CONFIRM, labels=tool.button_labels(arguments))
             if decision == "always":
-                self._remember_always(name)
+                if tool.remember:
+                    tool.remember(arguments)  # "sempre" só para estes argumentos (ex.: um site)
+                else:
+                    self._remember_always(name)
             elif decision != "allow":
                 action.update(status="denied", detail="Você negou." if decision == "deny" else "Sem resposta: cancelada.")
                 self._publish(action)
@@ -146,25 +149,26 @@ class ToolService:
         with self._lock:
             return len(self._pending)
 
-    def _needs_confirmation(self, name: str, risk: str) -> bool:
+    def _needs_confirmation(self, tool: Tool, risk: str) -> bool:
         if risk == DANGER:
             return True
         if risk == CONFIRM:
-            return name not in self._settings.get()["ai"]["always_allow"]
+            # Com `remember`, o próprio risco já olha o que foi permitido (ex.: o site).
+            return tool.remember is not None or tool.name not in self._settings.get()["ai"]["always_allow"]
         return False
 
-    def _ask(self, action: dict[str, Any], question: str, allow_always: bool) -> str:
+    def _ask(self, action: dict[str, Any], question: str, allow_always: bool, labels: dict[str, str] | None = None) -> str:
         event = threading.Event()
         entry: dict[str, Any] = {"event": event, "decision": "timeout"}
         with self._lock:
             self._pending[action["id"]] = entry
-        action.update(status="awaiting", question=question, allow_always=allow_always)
+        action.update(status="awaiting", question=question, allow_always=allow_always, **(labels or {}))
         self._publish(action)
         event.wait(CONFIRM_TIMEOUT_SECONDS)
         with self._lock:
             self._pending.pop(action["id"], None)
-        action.pop("question", None)
-        action.pop("allow_always", None)
+        for key in ("question", "allow_always", "allow_label", "always_label"):
+            action.pop(key, None)
         return entry["decision"]
 
     def _remember_always(self, name: str) -> None:

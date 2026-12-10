@@ -91,6 +91,8 @@ def test_ai_settings_default_and_validation(service):
         "privacy_acknowledged": False,
         "always_allow": [],
         "browser_visible": True,
+        "browser_account_sites": [],
+        "browser_allowed_sites": [],
         "clipboard_history": True,
         "extra_mcp_servers": "{}",
     }

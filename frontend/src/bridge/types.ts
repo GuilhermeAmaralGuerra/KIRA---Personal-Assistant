@@ -54,6 +54,10 @@ export interface Settings {
     /** Ferramentas marcadas como "sempre permitir". */
     always_allow: string[];
     browser_visible: boolean;
+    /** Sites em que o usuário entrou pela janela de login do navegador da KIRA (ela pede permissão para usar). */
+    browser_account_sites: string[];
+    /** Sites com a conta do usuário que ele marcou "sempre neste site". */
+    browser_allowed_sites: string[];
     clipboard_history: boolean;
     /** Conectores MCP extras (JSON). */
     extra_mcp_servers: string;
@@ -267,6 +271,9 @@ export interface ChatAction {
   /** Pergunta de confirmação (quando status = awaiting). */
   question?: string;
   allow_always?: boolean;
+  /** Textos próprios dos botões (ex.: "Só agora" e "Sempre no youtube.com"). */
+  allow_label?: string;
+  always_label?: string;
 }
 
 export interface ChatMessage {
@@ -335,7 +342,15 @@ export interface BrowserStatus {
   available: boolean;
   browser: string | null;
   running: boolean;
+  /** A janela para o usuário fazer login (sem o controle da KIRA) está aberta. */
+  login_open: boolean;
   profile_dir: string;
+}
+
+/** Canal 'browser': a janela de login abriu ou fechou (com os sites em que o usuário navegou nela). */
+export interface BrowserEvent {
+  login_open: boolean;
+  sites?: string[];
 }
 
 export interface QuickPreview {

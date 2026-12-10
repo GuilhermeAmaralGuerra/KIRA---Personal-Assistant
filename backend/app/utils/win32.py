@@ -44,7 +44,11 @@ class _MONITORINFOEXW(ctypes.Structure):
 
 
 user32.EnumDisplayMonitors.argtypes = [wintypes.HDC, ctypes.c_void_p, _MONITORENUMPROC, wintypes.LPARAM]
+# Atenção: o user32 é o mesmo objeto em todos os módulos; quem pedir dados de tela usa monitor_of_window.
 user32.GetMonitorInfoW.argtypes = [wintypes.HMONITOR, ctypes.POINTER(_MONITORINFOEXW)]
+user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
+user32.MonitorFromWindow.restype = wintypes.HMONITOR
+MONITOR_DEFAULTTONEAREST = 2
 _single_instance_handle: int | None = None
 
 
@@ -142,21 +146,31 @@ def list_monitors() -> list[Monitor]:
     monitors: list[Monitor] = []
 
     def collect(hmonitor: int, _hdc: int, _rect: object, _data: int) -> bool:
-        info = _MONITORINFOEXW()
-        info.cbSize = ctypes.sizeof(_MONITORINFOEXW)
-        if user32.GetMonitorInfoW(hmonitor, ctypes.byref(info)):
-            monitors.append(
-                Monitor(
-                    device=info.szDevice,
-                    bounds=_to_rect(info.rcMonitor),
-                    work_area=_to_rect(info.rcWork),
-                    primary=bool(info.dwFlags & MONITORINFOF_PRIMARY),
-                )
-            )
+        monitor = _monitor_info(hmonitor)
+        if monitor:
+            monitors.append(monitor)
         return True
 
     user32.EnumDisplayMonitors(None, None, _MONITORENUMPROC(collect), 0)
     return sorted(monitors, key=lambda monitor: (monitor.bounds.left, monitor.bounds.top))
+
+
+def monitor_of_window(hwnd: int) -> Monitor | None:
+    """A tela onde a janela está (a com a maior parte dela; fora de todas, a mais próxima)."""
+    return _monitor_info(user32.MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST))
+
+
+def _monitor_info(hmonitor: int) -> Monitor | None:
+    info = _MONITORINFOEXW()
+    info.cbSize = ctypes.sizeof(_MONITORINFOEXW)
+    if not hmonitor or not user32.GetMonitorInfoW(hmonitor, ctypes.byref(info)):
+        return None
+    return Monitor(
+        device=info.szDevice,
+        bounds=_to_rect(info.rcMonitor),
+        work_area=_to_rect(info.rcWork),
+        primary=bool(info.dwFlags & MONITORINFOF_PRIMARY),
+    )
 
 
 def _to_rect(rect: wintypes.RECT) -> Rect:

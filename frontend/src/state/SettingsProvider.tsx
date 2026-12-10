@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 
 import { bridge, errorMessage } from '../bridge/api';
 import { onChannel } from '../bridge/events';
-import type { AppInfo, Settings, SettingsPatch } from '../bridge/types';
+import type { AppInfo, BrowserEvent, Settings, SettingsPatch } from '../bridge/types';
 import { useNotify } from './NotifyProvider';
 
 interface SettingsContextValue {
@@ -50,6 +50,20 @@ export function SettingsProvider({ children, fallback }: { children: ReactNode; 
         setState((current) => (current ? { ...current, settings: applyPatch(current.settings, patch) } : current)),
       ),
     [],
+  );
+
+  // A janela de login do navegador da KIRA fechou (pode ser bem depois de aberta): diz o que mudou.
+  useEffect(
+    () =>
+      onChannel<BrowserEvent>('browser', (event) => {
+        if (event.login_open || !event.sites) return;
+        notify.info(
+          event.sites.length
+            ? `Logins salvos no navegador da KIRA (${event.sites.join(', ')}). Ela pede sua permissão antes de usar.`
+            : 'Janela de login fechada.',
+        );
+      }),
+    [notify],
   );
 
   const update = useCallback(

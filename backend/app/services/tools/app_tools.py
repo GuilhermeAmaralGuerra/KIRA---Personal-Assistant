@@ -4,6 +4,7 @@ import os
 from typing import Any
 
 from app.services.tools.base import CONFIRM, FREE, Tool, ToolContext, ToolResult, schema, short, text_arg
+from app.utils import win32
 from app.utils import windows_apps as wa
 
 WINDOW_ACTIONS = ["focar", "minimizar", "maximizar", "restaurar", "esquerda", "direita", "fechar"]
@@ -32,8 +33,16 @@ def _list_windows(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
     windows = wa.list_windows(exclude_pid=os.getpid())
     if not windows:
         return ToolResult(text="Nenhuma janela aberta.", summary="Nenhuma janela")
-    lines = [f"- {short(w.title, 90)} ({w.process})" for w in windows[:40]]
-    return ToolResult(text="Janelas abertas:\n" + "\n".join(lines), summary=f"{len(windows)} janelas")
+    # Com mais de um monitor, diz em qual tela cada janela está (numeradas da esquerda para a direita).
+    numbers = {monitor.device: number for number, monitor in enumerate(win32.list_monitors(), start=1)}
+
+    def where(hwnd: int) -> str:
+        monitor = win32.monitor_of_window(hwnd) if len(numbers) > 1 else None
+        return f" · tela {numbers[monitor.device]}" if monitor and monitor.device in numbers else ""
+
+    lines = [f"- {short(w.title, 90)} ({w.process}){where(w.hwnd)}" for w in windows[:40]]
+    header = "Janelas abertas (da que está na frente para a de trás):"
+    return ToolResult(text=header + "\n" + "\n".join(lines), summary=f"{len(windows)} janelas")
 
 
 def _window(args: dict[str, Any], ctx: ToolContext) -> ToolResult:

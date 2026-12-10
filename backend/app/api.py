@@ -265,7 +265,20 @@ class Api:
         return self._handle(self._assistant.browser.close)
 
     def browser_clear(self) -> dict[str, Any]:
-        return self._handle(self._assistant.browser.clear_profile)
+        """Apaga logins e cookies do navegador da KIRA (e, com eles, os sites com a conta do usuário)."""
+        def clear() -> dict[str, Any]:
+            self._assistant.browser.clear_profile()
+            return self._settings.update({"ai": {"browser_account_sites": [], "browser_allowed_sites": []}})
+
+        return self._handle(clear)
+
+    def browser_login(self, url: str = "") -> dict[str, Any]:
+        """Abre o navegador da KIRA como um navegador normal para o usuário entrar nas contas dele."""
+        def open_login() -> None:
+            self._assistant.browser.open_login(url if isinstance(url, str) else "")
+            self._island.emit("browser", {"login_open": True})
+
+        return self._handle(open_login)
 
     def clipboard_clear(self) -> dict[str, Any]:
         return self._handle(self._assistant.clipboard.clear)

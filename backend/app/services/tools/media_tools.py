@@ -106,7 +106,9 @@ TOOLS = [
          schema({"acao": {"type": "string", "enum": list(COMMANDS)}}, ["acao"]), _control,
          label=lambda a: {"tocar_pausar": "Tocar/pausar", "proxima": "Próxima música", "anterior": "Música anterior"}.get(str(a.get("acao")), "Música")),
     Tool("musica_tocar", "Tocar música",
-         "Toca uma música/artista/playlist no YouTube Music (padrão), YouTube ou Spotify, abrindo no navegador/app do usuário.",
+         "Toca uma música/artista/playlist no YouTube Music (padrão), YouTube ou Spotify, abrindo no navegador/app PADRÃO do "
+         "usuário (você não vê nem clica nessa página). Para playlists e curtidas da conta dele, use o navegador da KIRA "
+         "(navegador_abrir) e clique em tocar.",
          schema({"busca": {"type": "string", "description": "Ex.: 'Ciclo de Karma Anirap'"},
                  "servico": {"type": "string", "enum": ["youtube_music", "youtube", "spotify"]}}, ["busca"]),
          _play, label=lambda a: f"Tocando {a.get('busca')}"),

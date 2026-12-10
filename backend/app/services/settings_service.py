@@ -16,6 +16,8 @@ _HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 _TOOL_NAME = re.compile(r"^[a-z_]{2,40}$")
 _CLOCK_TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")  # HH:MM
 _DISPLAY_DEVICE = re.compile(r"^\\\\\.\\DISPLAY\d{1,3}$")  # ex.: \\.\DISPLAY2
+_SITE = re.compile(r"^[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})*$")  # ex.: youtube.com, 127.0.0.1
+MAX_SITES = 200
 MAX_EXTRA_MCP_CHARS = 20000
 
 
@@ -71,6 +73,11 @@ def default_settings(music_folder: str) -> dict[str, Any]:
             # Ferramentas que o usuário marcou "sempre permitir" (só as de risco "confirmar").
             "always_allow": [],
             "browser_visible": True,
+            # Sites em que o usuário entrou na janela de login do navegador da KIRA: ela pede
+            # permissão antes de usar a conta dele neles...
+            "browser_account_sites": [],
+            # ...menos nestes, que ele marcou "sempre neste site".
+            "browser_allowed_sites": [],
             "clipboard_history": True,
             # Servidores MCP extras do usuário (agenda, e-mail...), em JSON {"nome": {...}}.
             "extra_mcp_servers": "{}",
@@ -131,6 +138,8 @@ class SettingsService:
         if ai["effort"] not in AI_EFFORTS:
             ai["effort"] = "default"
         ai["always_allow"] = sorted({name for name in ai["always_allow"] if isinstance(name, str) and _TOOL_NAME.match(name)})[:100]
+        for key in ("browser_account_sites", "browser_allowed_sites"):
+            ai[key] = sorted({site.strip().lower() for site in ai[key] if isinstance(site, str) and _SITE.match(site.strip().lower())})[:MAX_SITES]
         if len(ai["extra_mcp_servers"]) > MAX_EXTRA_MCP_CHARS:
             ai["extra_mcp_servers"] = "{}"
         return settings

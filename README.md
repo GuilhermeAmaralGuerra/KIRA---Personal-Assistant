@@ -59,16 +59,16 @@ Cada mensagem roda `claude -p` em streaming, na mesma sessão (`--resume`), usan
 ## Ferramentas: a KIRA no controle do PC
 
 O Claude usa as ferramentas por um **servidor MCP dentro da própria KIRA** (`utils/mcp_http.py`): só em `127.0.0.1`, porta
-aleatória, **token secreto por abertura** e bloqueio de Host/Origin externos. São 42 ferramentas (`services/tools/`):
+aleatória, **token secreto por abertura** e bloqueio de Host/Origin externos. São 43 ferramentas (`services/tools/`):
 
 | Grupo | Ferramentas |
 | --- | --- |
 | Sistema | status do PC (CPU/RAM/disco/processos), volume, brilho, Wi-Fi/Bluetooth, abrir configurações do Windows, bloquear/suspender/desligar/reiniciar (agendado, cancelável) |
-| Programas e janelas | buscar/abrir programas do Menu Iniciar, listar janelas, focar/minimizar/maximizar/encaixar à esquerda-direita/fechar |
+| Programas e janelas | buscar/abrir programas do Menu Iniciar, listar janelas (com a tela de cada uma), focar/minimizar/maximizar/encaixar à esquerda-direita/fechar |
 | Arquivos | buscar, listar, maiores arquivos, duplicados, **ler** (texto, código, PDF, Word, imagens), abrir, mostrar no Explorador, **mover** (nunca sobrescreve), criar pasta, **Lixeira** (restaurável) |
 | Música | o que está tocando, tocar/pausar/próxima/anterior, **tocar no YouTube Music/YouTube/Spotify**, arquivos locais |
-| Produtividade | notas, lembretes/timers, área de transferência (ler/histórico/copiar), **ver a tela** (print para o Claude), abrir sites, **modo dormir da KIRA** |
-| Navegador da KIRA | abrir, ler (texto + elementos numerados), clicar, digitar, teclas, rolar, voltar, print, fechar |
+| Produtividade | notas, lembretes/timers, área de transferência (ler/histórico/copiar), **ver a tela** (print da tela da janela em uso, de uma janela, de uma tela ou de todas), abrir sites, **modo dormir da KIRA** |
+| Navegador da KIRA | abrir, ler (texto + elementos numerados), clicar, digitar, teclas, rolar, voltar, print, fechar, **abrir para o usuário fazer login** |
 
 **Segurança** (`services/tool_service.py`):
 - três níveis: **livre** (roda direto), **confirmar** (cartão no chat; pode virar "sempre permitir") e **perigoso** (sempre
@@ -93,8 +93,17 @@ usá-los nas conversas.
 
 Controla o **Edge (ou Chrome) já instalado** pelo Chrome DevTools Protocol (`services/browser_service.py`), o mesmo protocolo
 que o Playwright usa por baixo, sem os ~117 MB dele. Usa um **perfil separado** (`.kira/navegador` na pasta de dados): não vê as abas,
-senhas nem cookies do usuário. A janela fica **visível por padrão**. Verificações "sou humano" (captcha/Cloudflare) **não são
-burladas**: a KIRA pede para o usuário resolver na janela.
+senhas nem cookies do usuário. O Edge abre sem entrar sozinho na conta Microsoft do Windows, sem sincronizar e sem importar
+cookies/senhas de outros navegadores (`LAUNCH_FLAGS`). A janela fica **visível por padrão**. Verificações "sou humano"
+(captcha/Cloudflare) **não são burladas**: a KIRA pede para o usuário resolver na janela.
+
+**Contas do usuário** (YouTube Music, Gmail...): o botão **Fazer login** (Início e Configurações → Navegador da KIRA, ou a
+ferramenta `navegador_login`) abre esse perfil numa **janela normal, sem o controle da KIRA** (o Google recusa login em
+navegador controlado). O usuário entra nas contas e fecha a janela; o histórico dela diz em quais sites ele navegou
+(`services/browser_sites.py`, sem contar o que o Edge importa ou sincroniza), e esses viram **sites com a sua conta**:
+antes de usar cada um, a KIRA mostra um cartão **Só agora / Sempre no site**. Páginas desses sites que ela alcança por um
+clique ou redirecionamento ficam escondidas até a permissão. As listas ficam em Configurações (o X esquece ou volta a
+perguntar), e "Limpar dados" apaga logins e listas. Música da conta toca na janela do navegador da KIRA (pausar/próxima pela KIRA).
 
 ## Respostas em HTML
 

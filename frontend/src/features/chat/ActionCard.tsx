@@ -51,9 +51,9 @@ export function ActionCard({ action, onDecide }: ActionCardProps) {
           <p>{action.question}</p>
           <div className="action-card__buttons">
             <Button variant={action.risk === 'danger' ? 'danger' : 'primary'} onClick={() => onDecide?.('allow')}>
-              Permitir
+              {action.allow_label ?? 'Permitir'}
             </Button>
-            {action.allow_always && <Button onClick={() => onDecide?.('always')}>Sempre permitir</Button>}
+            {action.allow_always && <Button onClick={() => onDecide?.('always')}>{action.always_label ?? 'Sempre permitir'}</Button>}
             <Button onClick={() => onDecide?.('deny')}>Negar</Button>
           </div>
         </div>

@@ -1,12 +1,15 @@
 """Ferramentas de produtividade: notas, lembretes/timers, área de transferência, tela e sites."""
 
+import os
 from datetime import datetime
 from typing import Any
 
 from app.services.reminder_service import parse_when
 from app.services.tools.base import CONFIRM, FREE, Tool, ToolContext, ToolResult, schema, short, text_arg
 from app.utils import system_control as sc
-from app.utils import web
+from app.utils import web, win32
+from app.utils import windows_apps as wa
+from app.utils.win32 import Monitor
 
 
 def _notes_list(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
@@ -77,9 +80,50 @@ def _clipboard(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
     raise ValueError("Use ler, historico ou escrever.")
 
 
+def pick_screens(monitors: list[Monitor], tela: str, window_monitor: Monitor | None) -> list[tuple[int, Monitor]]:
+    """Quais telas capturar, numeradas da esquerda para a direita (como em Configurações → Tela da ilha).
+
+    `tela`: "todas", um número ("2") ou "" (a tela da janela; sem janela, a principal)."""
+    numbered = list(enumerate(monitors, start=1))
+    if tela == "todas":
+        return numbered
+    if tela:
+        if not tela.isdigit() or not 1 <= int(tela) <= len(monitors):
+            raise ValueError(f"Não existe a tela {tela}: este PC tem {len(monitors)} tela(s). Use um número de 1 a {len(monitors)} ou 'todas'.")
+        return [numbered[int(tela) - 1]]
+    for number, monitor in numbered:
+        if window_monitor and monitor.device == window_monitor.device:
+            return [(number, monitor)]
+    return [next(((n, m) for n, m in numbered if m.primary), numbered[0])]
+
+
 def _screen(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
-    data, (width, height) = sc.screenshot_png_base64()
-    return ToolResult(text=f"Print da tela ({width}x{height}) anexado abaixo.", summary="Tela capturada", images=[("image/png", data)])
+    tela = str(args.get("tela") or "").strip().lower().removeprefix("tela").strip()
+    monitors = win32.list_monitors()
+    if not monitors:  # não deveria acontecer: cai no print simples da tela principal
+        data, (width, height) = sc.screenshot_png_base64()
+        return ToolResult(text=f"Print da tela ({width}x{height}) anexado abaixo.", summary="Tela capturada", images=[("image/png", data)])
+    window = None
+    if not tela:
+        # A janela pedida ou, sem pedido, a que o usuário estava usando (a de cima, sem contar a KIRA).
+        windows = wa.list_windows(exclude_pid=os.getpid())
+        query = text_arg(args, "janela", required=False, limit=120)
+        window = wa.find_window(query, windows) if query else next(iter(windows), None)
+    screens = pick_screens(monitors, tela, win32.monitor_of_window(window.hwnd) if window else None)
+    images, described = [], []
+    for number, monitor in screens:
+        bounds = monitor.bounds
+        data, (width, height) = sc.screenshot_png_base64(bbox=(bounds.left, bounds.top, bounds.right, bounds.bottom))
+        images.append(("image/png", data))
+        described.append(f"tela {number}{' (principal)' if monitor.primary else ''}, {width}x{height}")
+    text = f"Print da {'; '.join(described)}"
+    if window:
+        text += f", onde está a janela \"{short(window.title, 80)}\""
+    text += f". O PC tem {len(monitors)} tela(s)."
+    if len(monitors) > 1 and tela != "todas":
+        text += " Para ver outra, use tela='número' (ou tela='todas')."
+    summary = "Todas as telas" if tela == "todas" and len(monitors) > 1 else f"Tela {screens[0][0]} capturada"
+    return ToolResult(text=text + " Imagem(ns) abaixo.", summary=summary, images=images)
 
 
 def _open_site(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
@@ -113,8 +157,12 @@ TOOLS = [
          label=lambda a: {"ler": "Lendo o que você copiou", "historico": "Lendo o histórico de cópias"}.get(str(a.get("acao")), "Copiando para você"),
          confirm=lambda a: "Permitir que a KIRA leia o que você copiou?" if a.get("acao") == "ler" else "Permitir que a KIRA leia o histórico do que você copiou?"),
     Tool("tela_capturar", "Ver a tela",
-         "Tira um print da tela principal para você VER o que o usuário está vendo ('o que tem na minha tela?', erros, etc.).",
-         schema(), _screen, risk=CONFIRM, label="Olhando a sua tela", confirm="Permitir que a KIRA veja a sua tela (um print agora)?"),
+         "Tira um print para você VER o que o usuário está vendo ('o que tem na minha tela?', erros, etc.). O PC pode ter "
+         "mais de um monitor: sem argumentos, captura a tela onde está a janela que o usuário está usando; janela='nome' "
+         "captura a tela daquela janela (título ou programa); tela='2' uma tela pelo número; tela='todas' todas.",
+         schema({"janela": {"type": "string", "description": "Parte do título ou do programa da janela (ex.: 'YouTube Music')."},
+                 "tela": {"type": "string", "description": "Número da tela (1, 2...) ou 'todas'."}}),
+         _screen, risk=CONFIRM, label="Olhando a sua tela", confirm="Permitir que a KIRA veja a sua tela (um print agora)?"),
     Tool("abrir_site", "Abrir site", "Abre um site (http/https) no navegador PADRÃO do usuário (ex.: buscas no Google, YouTube, mapas).",
          schema({"url": {"type": "string"}}, ["url"]), _open_site, label=lambda a: f"Abrindo {short(str(a.get('url', '')), 40)}"),
     Tool("kira_dormir", "Modo dormir",
