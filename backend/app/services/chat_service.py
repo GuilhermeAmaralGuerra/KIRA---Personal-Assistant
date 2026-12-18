@@ -58,6 +58,8 @@ class Integrations(Protocol):
 
     def allowed_tools(self) -> list[str]: ...
 
+    def secret_env(self) -> dict[str, str]: ...
+
     def cancel_pending(self) -> None: ...
 
     def allow_attachments(self, paths: list[str]) -> None: ...
@@ -267,10 +269,14 @@ class ChatService:
 
         mcp_file = None
         allowed_extra: list[str] = []
+        secret_env: dict[str, str] = {}
         if self._integrations:
-            mcp_file = self._work_dir / "mcp.json"  # fora da memória: o Claude não lê este arquivo
+            # Fora da memória (o Claude não lê este arquivo) e sem segredos: tokens são ${VARIAVEIS}
+            # cujos valores vão só no ambiente do processo (veja integrations.resolve_secrets).
+            mcp_file = self._work_dir / "mcp.json"
             mcp_file.write_text(json.dumps({"mcpServers": self._integrations.mcp_servers()}), encoding="utf-8")
             allowed_extra = self._integrations.allowed_tools()
+            secret_env = self._integrations.secret_env()
 
         arguments = build_arguments(
             session_id=data["session_id"],
@@ -286,6 +292,7 @@ class ChatService:
         # A memória é a da KIRA (pasta data/memoria), não a memória automática do Claude Code.
         env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"
         env["MCP_TOOL_TIMEOUT"] = MCP_TOOL_TIMEOUT_MS
+        env.update(secret_env)
 
         process = self._start_process(executable, arguments, cwd, env)
         with self._lock:

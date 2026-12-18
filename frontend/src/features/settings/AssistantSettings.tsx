@@ -1,5 +1,5 @@
 /** Configurações do assistente: ações e permissões, navegador, área de transferência, conectores, atalho e sons. */
-import { Ban, Check, CircleAlert, Eraser, Globe, LogIn, Plug, ShieldCheck, X } from 'lucide-react';
+import { Ban, Check, CircleAlert, Eraser, Globe, KeyRound, LogIn, Plug, ShieldCheck, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
 import { bridge, errorMessage } from '../../bridge/api';
@@ -18,7 +18,10 @@ const MCP_EXAMPLE = `{
   "email": { "type": "http", "url": "https://exemplo.com/mcp" }
 }`;
 
-const LOG_ICON = { done: Check, error: CircleAlert, denied: Ban, running: Check, awaiting: Check };
+/** Marca que o Python põe no lugar de cada token guardado no Cofre do Windows (integrations.SECRET_MARK). */
+const SECRET_MARK = '(guardado no cofre)';
+
+const LOG_ICON ={ done: Check, error: CircleAlert, denied: Ban, running: Check, awaiting: Check };
 
 export function AssistantSettings() {
   const { settings, app, update, replace } = useSettings();
@@ -29,6 +32,9 @@ export function AssistantSettings() {
   const { status: browser, refresh: refreshBrowser, openLogin } = useKiraBrowser();
   const [mcpText, setMcpText] = useState(ai.extra_mcp_servers === '{}' ? '' : ai.extra_mcp_servers);
   const [confirmClearBrowser, setConfirmClearBrowser] = useState(false);
+
+  // Depois de salvar, o texto volta do Python com os tokens trocados por "(guardado no cofre)".
+  useEffect(() => setMcpText(ai.extra_mcp_servers === '{}' ? '' : ai.extra_mcp_servers), [ai.extra_mcp_servers]);
 
   const refresh = useCallback(() => {
     bridge.toolsCatalog().then(setCatalog).catch(() => undefined);
@@ -201,6 +207,13 @@ export function AssistantSettings() {
           <span>
             Ligue a KIRA a outros serviços (agenda, e-mail, Notion...) colando servidores MCP no formato do Claude Code. Use só
             conectores de fontes confiáveis: eles rodam no seu PC e a KIRA pode usá-los sem perguntar.
+          </span>
+        </p>
+        <p className="settings__explain">
+          <KeyRound size={14} aria-hidden />
+          <span>
+            Os valores de <code>headers</code> e <code>env</code> (tokens, chaves) vão para o <strong>Cofre do Windows</strong> ao salvar e
+            aparecem aqui como <code>{SECRET_MARK}</code>. Nenhum token fica em texto no disco. Para trocar um, cole o valor novo no lugar.
           </span>
         </p>
         <textarea

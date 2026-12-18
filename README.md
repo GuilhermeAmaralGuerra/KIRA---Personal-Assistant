@@ -87,7 +87,10 @@ pichau.com.br", "tocar ciclo de karma", "youtube lofi", "google ...", "timer 10 
 KIRA executa os passos com as ferramentas.
 
 **Conectores MCP** (agenda, e-mail, Notion...): cole servidores MCP em Configurações (formato do Claude Code). A KIRA passa a
-usá-los nas conversas.
+usá-los nas conversas. Os valores de `headers` e `env` (tokens) vão para o **Cofre do Windows** (Gerenciador de Credenciais,
+`KIRA:mcp/<conector>/...`, `utils/credential_vault.py`) e no `settings.json` fica só `(guardado no cofre)`. Para o Claude Code,
+o `mcp.json` leva `${KIRA_SECRET_...}` e os valores vão só no ambiente do processo `claude` (o token do servidor da própria KIRA
+também). Tokens em texto puro de versões antigas são movidos para o cofre ao abrir.
 
 ### Navegador da KIRA
 
@@ -127,7 +130,11 @@ atualizar ou apagar o `KIRA.exe` não perde nada. Configurações → Dados → 
 KIRA **copia** os dados da pasta antiga (`data\` ao lado do .exe, usada pelas versões anteriores) e deixa nela o aviso `DADOS-MOVIDOS.txt`;
 a pasta antiga não é apagada. Para usar outra pasta (testes, desenvolvimento), defina `KIRA_DATA_DIR`. Conteúdo: `settings.json`,
 `notes.json`, `lembretes.json`, `acoes.jsonl`,
-`conversas/` (histórico), `memoria/` e `.kira/` (arquivos internos: anexos, navegador, prompt; o Claude não tem acesso).
+`conversas/` (histórico), `memoria/`, `logs/` e `.kira/` (arquivos internos: anexos, navegador, prompt; o Claude não tem acesso).
+
+**Logs**: `logs/kira.log` (até 5 arquivos de 1 MB) guarda avisos, erros e erros não tratados de qualquer thread, com tokens e
+cabeçalhos `Authorization` trocados por `***` (`utils/logs.py`). Configurações → Dados → **Copiar diagnóstico** copia versões
+(KIRA, Windows, Claude Code) e o fim do log para colar num pedido de ajuda; **Logs** abre a pasta.
 
 ## Estrutura
 

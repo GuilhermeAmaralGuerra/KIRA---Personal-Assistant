@@ -16,7 +16,7 @@ from app.services.browser_service import BrowserService
 from app.services.chat_service import ChatService
 from app.services.clipboard_service import ClipboardService
 from app.services.files_service import FilesService
-from app.services.integrations import parse_extra_servers
+from app.services.integrations import protect_extra_servers
 from app.services.memory_service import MemoryService
 from app.services.music_service import MusicService
 from app.services.notes_service import NotesService
@@ -29,6 +29,7 @@ from app.services.system_service import SystemService
 from app.services.tool_service import ToolService
 from app.utils import logs, system_control, web, win32
 from app.utils.attachments import save_attachment
+from app.utils.credential_vault import Vault
 from app.utils.responses import failure, success
 from app.window.island import Island, display_options, island_sizes
 
@@ -45,6 +46,7 @@ class Assistant:
     reminders: ReminderService
     clipboard: ClipboardService
     browser: BrowserService
+    vault: Vault  # cofre do Windows (tokens dos conectores e, depois, Telegram, Google...)
     set_hotkey: Callable[[bool], bool]  # liga/desliga o atalho global; devolve se está ativo
     hotkey_active: Callable[[], bool]
 
@@ -149,9 +151,12 @@ class Api:
 
     def update_settings(self, patch: dict[str, Any]) -> dict[str, Any]:
         def update() -> dict[str, Any]:
+            nonlocal patch
             ai_patch = patch.get("ai") if isinstance(patch, dict) else None
             if isinstance(ai_patch, dict) and "extra_mcp_servers" in ai_patch:
-                parse_extra_servers(str(ai_patch["extra_mcp_servers"]))  # recusa JSON inválido antes de salvar
+                # Recusa JSON inválido e troca os tokens (headers/env) pela marca do cofre antes de salvar.
+                protected = protect_extra_servers(str(ai_patch["extra_mcp_servers"]), self._assistant.vault)
+                patch = {**patch, "ai": {**ai_patch, "extra_mcp_servers": protected}}
             previous = self._settings.get()
             settings = self._settings.update(patch)
             self._apply_side_effects(previous, settings)
@@ -163,6 +168,10 @@ class Api:
         def reset() -> dict[str, Any]:
             previous = self._settings.get()
             settings = self._settings.reset()
+            try:
+                protect_extra_servers(settings["ai"]["extra_mcp_servers"], self._assistant.vault)  # tira do cofre os tokens antigos
+            except (ValueError, OSError):
+                logger.exception("Não consegui limpar os tokens dos conectores no cofre")
             self._apply_side_effects(previous, settings)
             return settings
 

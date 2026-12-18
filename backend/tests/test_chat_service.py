@@ -269,6 +269,9 @@ class FakeIntegrations:
     def allowed_tools(self):
         return ["mcp__kira", "mcp__agenda"]
 
+    def secret_env(self):
+        return {"KIRA_SECRET_TESTE": "valor-secreto"}
+
     def cancel_pending(self):
         self.cancelled += 1
 
@@ -292,6 +295,7 @@ def test_tools_add_mcp_config_and_prompt(tmp_path):
     assert json.loads(open(mcp_file, encoding="utf-8").read())["mcpServers"]["kira"]["type"] == "http"
     assert arguments[arguments.index("--allowedTools") + 1] == "WebSearch,WebFetch,mcp__kira,mcp__agenda"
     assert call["env"]["MCP_TOOL_TIMEOUT"] == "600000"
+    assert call["env"]["KIRA_SECRET_TESTE"] == "valor-secreto"  # segredos só no ambiente do processo
     prompt_file = arguments[arguments.index("--append-system-prompt-file") + 1]
     assert "Ferramentas da KIRA" in open(prompt_file, encoding="utf-8").read()
     assert integrations.allowed == [str(attachment.resolve())]
