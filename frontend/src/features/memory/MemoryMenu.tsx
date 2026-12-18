@@ -2,11 +2,11 @@
  * Memória da KIRA: o que ela sabe sobre o usuário, em arquivos .md e .json.
  * O usuário vê, edita, cria e apaga tudo aqui, e pode desligar a memória.
  */
-import { Brain, Braces, Eraser, FilePlus, FileText, FolderOpen, Save, Trash2, TriangleAlert, Undo2 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Brain, Braces, Eraser, FilePlus, FileText, FolderOpen, Save, Search, Trash2, TriangleAlert, Undo2, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 
 import { bridge, errorMessage } from '../../bridge/api';
-import type { MemoryFile, MemoryFileContent, MemorySummary } from '../../bridge/types';
+import type { MemoryFile, MemoryFileContent, MemorySearch, MemorySummary } from '../../bridge/types';
 import { Button, IconButton } from '../../components/Button';
 import { Toggle } from '../../components/controls';
 import { EmptyState, MenuHeader } from '../../components/layout';
@@ -18,6 +18,8 @@ import { useChat } from '../chat/ChatProvider';
 import { MemoryPrivacyNotice } from './MemoryPrivacyNotice';
 
 const INDEX_FILE = 'MEMORIA.md';
+const MIN_SEARCH = 2;
+const SEARCH_DELAY_MS = 200;
 
 export function MemoryMenu() {
   const { settings, update } = useSettings();
@@ -135,6 +137,30 @@ export function MemoryMenu() {
 
   const groups = useMemo(() => groupByFolder(summary?.files ?? []), [summary]);
 
+  // ---- busca (no Python: sem acentos, sem diferenciar maiúsculas) ----
+  const [query, setQuery] = useState('');
+  const [found, setFound] = useState<MemorySearch | null>(null);
+  const searching = query.trim().length >= MIN_SEARCH;
+
+  useEffect(() => {
+    if (!searching) {
+      setFound(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      bridge
+        .memorySearch(query.trim())
+        .then((result) => !cancelled && setFound(result))
+        .catch((error) => !cancelled && notify.error(errorMessage(error)));
+    }, SEARCH_DELAY_MS);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+    // summary muda quando a memória muda (salvar, KIRA editou): refaz a busca.
+  }, [query, searching, summary, notify]);
+
   return (
     <div className="memory">
       <MenuHeader
@@ -162,9 +188,28 @@ export function MemoryMenu() {
         </p>
       )}
 
-      <div className="memory__body card">
+      <div className={cn('memory__body card', searching && 'memory__body--searching')}>
         <nav className="memory__files" aria-label="Arquivos da memória">
-          {summary === null ? (
+          <div className="memory__search">
+            <Search size={14} aria-hidden />
+            <input
+              className="memory__search-input"
+              type="search"
+              value={query}
+              placeholder="Buscar na memória"
+              aria-label="Buscar na memória"
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== 'Escape' || !query) return;
+                event.stopPropagation(); // Esc limpa a busca em vez de recolher a ilha
+                setQuery('');
+              }}
+            />
+            {query && <IconButton icon={X} label="Limpar a busca" onClick={() => setQuery('')} />}
+          </div>
+          {searching ? (
+            <SearchResults found={found} selected={selected} onOpen={select} />
+          ) : summary === null ? (
             <p className="muted">Carregando...</p>
           ) : (
             groups.map(([folder, files]) => (
@@ -280,6 +325,56 @@ export function MemoryMenu() {
       </div>
     </div>
   );
+}
+
+function SearchResults({ found, selected, onOpen }: { found: MemorySearch | null; selected: string; onOpen: (path: string) => void }) {
+  if (found === null) return <p className="muted memory__search-status">Buscando...</p>;
+  if (found.results.length === 0) return <p className="muted memory__search-status">Nada encontrado para “{found.query}”.</p>;
+  return (
+    <div className="memory__results" aria-live="polite">
+      <p className="memory__folder">
+        {found.results.length}
+        {found.truncated ? '+' : ''} {found.results.length === 1 ? 'arquivo' : 'arquivos'}
+      </p>
+      <ul>
+        {found.results.map((result) => (
+          <li key={result.path}>
+            <button
+              type="button"
+              className={cn('memory-result', result.path === selected && 'memory-result--active')}
+              onClick={() => onOpen(result.path)}
+            >
+              <span className="memory-result__head">
+                {result.kind === 'json' ? <Braces size={13} aria-hidden /> : <FileText size={13} aria-hidden />}
+                <span className="memory-file__name">{result.path}</span>
+                {result.matches > 0 && <span className="memory-result__count">{result.matches}</span>}
+              </span>
+              {result.snippets.map((snippet) => (
+                <span key={snippet.line} className="memory-result__snippet">
+                  <span className="memory-result__line">{snippet.line}</span>
+                  <Highlighted text={snippet.text} ranges={snippet.highlights} />
+                </span>
+              ))}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Texto com os trechos encontrados em <mark> (sem HTML vindo do arquivo: só texto). */
+function Highlighted({ text, ranges }: { text: string; ranges: [number, number][] }) {
+  const parts: ReactNode[] = [];
+  let cursor = 0;
+  for (const [start, end] of ranges) {
+    if (start < cursor || end <= start) continue;
+    if (start > cursor) parts.push(text.slice(cursor, start));
+    parts.push(<mark key={start}>{text.slice(start, end)}</mark>);
+    cursor = end;
+  }
+  if (cursor < text.length) parts.push(text.slice(cursor));
+  return <span className="memory-result__text">{parts}</span>;
 }
 
 function groupByFolder(files: MemoryFile[]): [string, MemoryFile[]][] {

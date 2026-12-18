@@ -9,6 +9,7 @@ O usuário também vê, edita e apaga tudo pelo menu "Memória".
 
 import json
 import shutil
+import unicodedata
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -45,6 +46,12 @@ MAX_FILE_BYTES = 64 * 1024
 MAX_FILES_LISTED = 500
 INDEX_PROMPT_LIMIT = 6000
 PREVIEW_LENGTH = 140
+# Busca na memória.
+MIN_SEARCH_LENGTH = 2
+MAX_SEARCH_TERMS = 8
+MAX_SEARCH_RESULTS = 50
+MAX_SNIPPETS = 3
+SNIPPET_LENGTH = 140
 
 TEMPLATES: dict[str, str] = {
     INDEX_FILE: """# Memória da KIRA
@@ -160,6 +167,67 @@ class MemoryService:
             "updated_at": max((f["modified"] for f in files), default=None),
         }
 
+    def search(self, query: str) -> dict[str, Any]:
+        """Busca em todos os arquivos (sem diferenciar acentos nem maiúsculas), com trechos destacados.
+
+        Cada palavra da busca precisa aparecer no arquivo (no texto ou no nome). Os destaques vão
+        como posições [início, fim) dentro de cada trecho: a tela marca sem montar HTML.
+        """
+        terms = [fold(term) for term in (query or "").split() if fold(term)][:MAX_SEARCH_TERMS]
+        if not terms or sum(len(term) for term in terms) < MIN_SEARCH_LENGTH:
+            return {"query": query or "", "results": [], "truncated": False}
+        self.ensure_initialized()
+        results: list[dict[str, Any]] = []
+        truncated = False
+        for path in sorted(self._root.rglob("*")):
+            if not path.is_file() or path.suffix.lower() not in ALLOWED_SUFFIXES:
+                continue
+            try:
+                text = path.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            relative = path.relative_to(self._root).as_posix()
+            folded_name = fold(relative)
+            lines = text.splitlines()
+            folded_lines = [_fold_with_map(line) for line in lines]
+            if not all(term in folded_name or any(term in folded for folded, _ in folded_lines) for term in terms):
+                continue
+            hits = []
+            for number, (line, (folded, index_map)) in enumerate(zip(lines, folded_lines), start=1):
+                spans = _find_spans(folded, index_map, terms)
+                if spans:
+                    hits.append((len({fold(line[s:e]) for s, e in spans}), number, line, spans))
+            # Linhas com mais palavras da busca primeiro; depois na ordem do arquivo.
+            hits.sort(key=lambda hit: (-hit[0], hit[1]))
+            snippets = [_snippet(line, number, spans) for _, number, line, spans in hits[:MAX_SNIPPETS]]
+            snippets.sort(key=lambda snippet: snippet["line"])
+            results.append({
+                "path": relative,
+                "name": path.name,
+                "kind": "json" if path.suffix.lower() == ".json" else "md",
+                "matches": sum(len(spans) for *_, spans in hits),
+                "name_match": any(term in folded_name for term in terms),
+                "snippets": snippets,
+            })
+            if len(results) >= MAX_SEARCH_RESULTS:
+                truncated = True
+                break
+        results.sort(key=lambda r: (r["path"] != INDEX_FILE, -r["matches"], r["path"].lower()))
+        return {"query": query, "results": results, "truncated": truncated}
+
+    def snapshot(self) -> dict[str, str]:
+        """Impressão digital de cada arquivo (data + tamanho), para saber o que mudou entre mensagens."""
+        if not self._root.exists():
+            return {}
+        state: dict[str, str] = {}
+        for path in sorted(self._root.rglob("*")):
+            if len(state) >= MAX_FILES_LISTED:
+                break
+            if path.is_file() and path.suffix.lower() in ALLOWED_SUFFIXES:
+                stat = path.stat()
+                state[path.relative_to(self._root).as_posix()] = f"{stat.st_mtime_ns}:{stat.st_size}"
+        return state
+
     def read(self, relative: str) -> dict[str, Any]:
         path = self._resolve(relative, must_exist=True)
         return {**self._describe(path), "content": path.read_text(encoding="utf-8", errors="replace")}
@@ -253,6 +321,57 @@ class MemoryService:
                 info["valid"] = False
         info["preview"] = _preview(text)
         return info
+
+
+def fold(text: str) -> str:
+    """Sem acentos e em minúsculas ("Música" → "musica")."""
+    return _fold_with_map(text)[0]
+
+
+def _fold_with_map(text: str) -> tuple[str, list[int]]:
+    """Texto "dobrado" + para cada caractere dele, a posição no texto original (para destacar o trecho certo)."""
+    folded: list[str] = []
+    index_map: list[int] = []
+    for position, char in enumerate(text):
+        plain = "".join(c for c in unicodedata.normalize("NFKD", char) if not unicodedata.combining(c)).casefold()
+        for piece in plain:
+            folded.append(piece)
+            index_map.append(position)
+    return "".join(folded), index_map
+
+
+def _find_spans(folded: str, index_map: list[int], terms: list[str]) -> list[tuple[int, int]]:
+    """Trechos [início, fim) no texto ORIGINAL onde aparece cada palavra (juntando os que se sobrepõem)."""
+    spans: list[tuple[int, int]] = []
+    for term in terms:
+        start = folded.find(term)
+        while start != -1:
+            spans.append((index_map[start], index_map[start + len(term) - 1] + 1))
+            start = folded.find(term, start + len(term))
+    merged: list[tuple[int, int]] = []
+    for start, end in sorted(spans):
+        if merged and start <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+        else:
+            merged.append((start, end))
+    return merged
+
+
+def _snippet(line: str, number: int, spans: list[tuple[int, int]]) -> dict[str, Any]:
+    """Um pedaço da linha em volta do 1º destaque (linhas longas são cortadas com "…")."""
+    begin = 0
+    if len(line) > SNIPPET_LENGTH:
+        begin = max(0, min(spans[0][0] - SNIPPET_LENGTH // 3, len(line) - SNIPPET_LENGTH))
+    end = min(len(line), begin + SNIPPET_LENGTH)
+    prefix = "…" if begin > 0 else ""
+    suffix = "…" if end < len(line) else ""
+    offset = len(prefix) - begin
+    highlights = [
+        [max(start, begin) + offset, min(stop, end) + offset]
+        for start, stop in spans
+        if stop > begin and start < end
+    ]
+    return {"line": number, "text": prefix + line[begin:end] + suffix, "highlights": highlights}
 
 
 def _preview(text: str) -> str:

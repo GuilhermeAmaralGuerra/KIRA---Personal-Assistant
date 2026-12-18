@@ -13,6 +13,7 @@ Ferramentas da KIRA (controlar o PC, navegador...) chegam por um servidor MCP lo
 (veja services/tool_service.py); cada uso vira um "cartão de ação" na resposta.
 """
 
+import hashlib
 import logging
 import os
 import subprocess
@@ -25,7 +26,7 @@ from pathlib import Path
 import json
 from typing import Any, Protocol
 
-from app.services.memory_service import MemoryService
+from app.services.memory_service import INDEX_FILE, MemoryService
 from app.services.settings_service import SettingsService
 from app.utils import claude_cli
 from app.utils.json_store import JsonStore
@@ -35,7 +36,7 @@ logger = logging.getLogger(__name__)
 MAX_MESSAGE_LENGTH = 8000
 # Suba quando as instruções da KIRA mudarem: o Claude Code fixa as instruções no início de cada
 # sessão, então uma versão nova começa outra sessão (o histórico na tela continua).
-PROMPT_VERSION = 5
+PROMPT_VERSION = 6
 MAX_STORED_MESSAGES = 200
 FLUSH_SECONDS = 0.05
 STDERR_TAIL = 2000
@@ -256,6 +257,21 @@ class ChatService:
             data.update(
                 session_id=str(uuid.uuid4()), session_started=False, session_cwd=str(cwd), prompt_version=PROMPT_VERSION
             )
+            self._write(data)
+
+        if memory_on:
+            # As instruções (com o índice da memória) ficam fixas desde o início da sessão: se a memória
+            # mudou desde a última mensagem (menu Memória ou o próprio Claude), a mensagem leva um aviso.
+            snapshot = self._memory.snapshot()
+            index_text = self._memory.index_for_prompt()
+            index_hash = _digest(index_text)
+            if data["session_started"]:
+                note = memory_change_note(
+                    data["memory_snapshot"], snapshot, index_text, index_changed=index_hash != data["memory_index_hash"]
+                )
+                if note:
+                    prompt = f"{note}\n\n{prompt}"
+            data.update(memory_snapshot=snapshot, memory_index_hash=index_hash)
             self._write(data)
 
         prompt_file = self._work_dir / "prompt-sistema.md"
@@ -648,6 +664,9 @@ Como usar:
 - Atualize o arquivo certo em vez de duplicar; corrija ou apague o que estiver errado. Ao criar um
   arquivo novo, adicione-o ao índice.
 - Use datas absolutas (AAAA-MM-DD), nunca "ontem" ou "semana que vem".
+- Uma mensagem que começa com [Aviso da KIRA: ...] traz um aviso do app (não é o usuário falando): a memória
+  mudou desde a mensagem anterior. Use o índice que vier nele no lugar do índice abaixo e releia os arquivos
+  alterados antes de confiar no que leu deles antes. Não comente o aviso com o usuário.
 - Arquivos .json devem continuar sendo JSON válido.
 - Não salve o que só importa a esta conversa.
 - NUNCA salve senhas, códigos de verificação, dados de cartão ou conta bancária, números de documentos
@@ -658,6 +677,40 @@ Como usar:
 """
     )
     return "\n".join(parts)
+
+
+MEMORY_NOTE_MAX_FILES = 20
+
+
+def memory_change_note(old: dict[str, str], new: dict[str, str], index_text: str, index_changed: bool) -> str:
+    """Aviso (no começo da mensagem) de que a memória mudou desde a última mensagem desta sessão.
+
+    `old` vazio = conversa de antes deste controle: não dá para saber os arquivos, só manda o índice.
+    """
+    changed = [path for path in new if old.get(path) != new[path]] if old else []
+    removed = [path for path in old if path not in new]
+    if index_changed:
+        changed = [path for path in changed if path != INDEX_FILE]  # o índice já vai inteiro abaixo
+    elif INDEX_FILE in changed:
+        changed.remove(INDEX_FILE)  # só a data mudou, o conteúdo é o mesmo
+    if not (changed or removed or index_changed):
+        return ""
+    parts = ["[Aviso da KIRA: a sua memória mudou desde a última mensagem desta conversa."]
+    if changed:
+        extra = f" e mais {len(changed) - MEMORY_NOTE_MAX_FILES}" if len(changed) > MEMORY_NOTE_MAX_FILES else ""
+        parts.append(f"Alterados: {', '.join(changed[:MEMORY_NOTE_MAX_FILES])}{extra}.")
+    if removed:
+        parts.append(f"Apagados: {', '.join(removed[:MEMORY_NOTE_MAX_FILES])}.")
+    if changed or removed:
+        parts.append("O que você leu antes desses arquivos pode estar desatualizado: releia se for relevante.")
+    text = " ".join(parts)
+    if index_changed:
+        text += f"\nÍndice atual (MEMORIA.md), que substitui o do início da conversa:\n{index_text}"
+    return text + "]"
+
+
+def _digest(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def tool_label(name: str, tool_input: dict[str, Any]) -> str:
@@ -724,6 +777,9 @@ def _empty_conversation(rate_limit: dict[str, Any] | None) -> dict[str, Any]:
         "prompt_version": PROMPT_VERSION,
         "messages": [],
         "rate_limit": rate_limit,
+        # Estado da memória na última mensagem enviada (para avisar o Claude do que mudou depois).
+        "memory_snapshot": {},
+        "memory_index_hash": "",
     }
 
 

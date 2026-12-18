@@ -121,6 +121,13 @@ navegador e **imagens externas só carregam com um clique**.
 `pessoas.md`, `projetos/`, `diario/` e `dados/rotinas.json`. A KIRA salva o que for duradouro, atualiza em vez de duplicar e
 não guarda senhas, documentos ou dados bancários. O app mostra o aviso: **a KIRA e o Claude têm acesso a esses arquivos**.
 
+- **Busca**: o campo no topo do menu Memória procura em todos os `.md` e `.json` sem diferenciar acentos nem maiúsculas
+  ("sao paulo" acha "São Paulo"); cada palavra precisa estar no arquivo, e os trechos aparecem destacados
+  (`MemoryService.search`, em Python puro, sem banco de dados).
+- **Memória atualizada no meio da conversa**: as instruções (com o índice) ficam fixas desde o início da sessão do Claude
+  Code. Se a memória mudar depois (pelo menu ou pela própria KIRA), a próxima mensagem leva um `[Aviso da KIRA: ...]` com os
+  arquivos alterados e, se o índice mudou, o índice novo (`memory_change_note` em `chat_service.py`). O aviso não aparece na tela.
+
 ## Como usar
 
 Dê duplo clique em **`KIRA.exe`** (gerado por `scripts\build.bat`). Fechar a janela encerra o app.

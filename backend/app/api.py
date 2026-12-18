@@ -323,6 +323,9 @@ class Api:
     def memory_summary(self) -> dict[str, Any]:
         return self._handle(self._memory.summary)
 
+    def memory_search(self, query: str) -> dict[str, Any]:
+        return self._handle(lambda: self._memory.search(query if isinstance(query, str) else ""))
+
     def memory_read(self, path: str) -> dict[str, Any]:
         return self._handle(lambda: self._memory.read(path))
 
