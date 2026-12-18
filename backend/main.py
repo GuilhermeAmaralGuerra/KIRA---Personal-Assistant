@@ -7,6 +7,7 @@ from pathlib import Path
 
 from app import config
 from app.api import Api, Assistant
+from app.services.board_service import BoardService
 from app.services.browser_service import BrowserService
 from app.services.chat_service import ChatService
 from app.services.clipboard_service import ClipboardService
@@ -116,6 +117,7 @@ def main() -> None:
     memory = MemoryService(config.MEMORY_DIR)
     memory.ensure_initialized()
     reminders = ReminderService(JsonStore(config.REMINDERS_FILE, list))
+    board = BoardService(JsonStore(config.TASKS_FILE, dict))
     clipboard = ClipboardService(
         read_text=system_control.read_clipboard_text,
         write_text=system_control.write_clipboard_text,
@@ -139,7 +141,7 @@ def main() -> None:
     context = ToolContext(
         services={
             "settings": settings_service, "notes": notes, "files": files, "system": system, "now_playing": now_playing,
-            "music": music, "reminders": reminders, "clipboard": clipboard, "browser": browser,
+            "music": music, "reminders": reminders, "clipboard": clipboard, "browser": browser, "board": board,
         },
         emit_ui=island.emit,
     )
@@ -235,7 +237,7 @@ def main() -> None:
         startup=StartupService(Path(sys.executable) if config.IS_FROZEN else None),
         assistant=Assistant(
             chat=chat, memory=memory, tools=tool_service, reminders=reminders, clipboard=clipboard, browser=browser, vault=vault, scheduler=scheduler,
-            notifications=notifications, tray=tray, set_hotkey=set_hotkey, hotkey_active=lambda: hotkey.registered,
+            notifications=notifications, tray=tray, board=board, set_hotkey=set_hotkey, hotkey_active=lambda: hotkey.registered,
         ),
     )
     reminders.start()

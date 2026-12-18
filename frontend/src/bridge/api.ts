@@ -5,6 +5,9 @@
 import { mockCall } from './mock';
 import type {
   ActionLogEntry,
+  Board,
+  BoardColumnDraft,
+  BoardTask,
   Bootstrap,
   BrowserStatus,
   ChatMessage,
@@ -118,6 +121,18 @@ export const bridge = {
   routines: () => call<Routine[]>('routines'),
   /** Liga/muda (agenda) ou tira (null) o horário de uma rotina. */
   routineSchedule: (name: string, agenda: RoutineAgenda | null) => call<Routine[]>('routine_schedule', name, agenda),
+  boardGet: () => call<Board>('board_get'),
+  taskCreate: (title: string, column: string | null, fields: Partial<Pick<BoardTask, 'notes' | 'priority' | 'due' | 'tags'>> = {}) =>
+    call<BoardTask>('task_create', title, column, fields),
+  taskUpdate: (id: string, changes: Partial<Pick<BoardTask, 'title' | 'notes' | 'priority' | 'due' | 'tags' | 'column'>>) =>
+    call<BoardTask>('task_update', id, changes),
+  /** Leva para a coluna, na posição `index` entre as tarefas dela (null = no fim). */
+  taskMove: (id: string, column: string, index: number | null = null) => call<BoardTask>('task_move', id, column, index),
+  taskDelete: (id: string) => call<BoardTask>('task_delete', id),
+  /** Salva as colunas (ordem, nomes, concluída); tarefas de colunas apagadas vão para `moveTo`. */
+  boardColumnsSave: (columns: BoardColumnDraft[], moveTo: string | null = null) => call<Board>('board_columns_save', columns, moveTo),
+  boardClearDone: () => call<number>('board_clear_done'),
+
   routinesFull: () => call<RoutinesState>('routines_full'),
   /** Cria (original = null) ou altera uma rotina. */
   routineSave: (original: string | null, routine: Omit<RoutineFull, 'proxima'>) => call<RoutinesState>('routine_save', original, routine),

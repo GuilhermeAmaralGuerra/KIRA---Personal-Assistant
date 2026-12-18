@@ -12,6 +12,7 @@ from typing import Any
 
 from app import config
 from app.services import quick_commands
+from app.services.board_service import BoardService
 from app.services.browser_service import BrowserService
 from app.services.chat_service import ChatService
 from app.services.clipboard_service import ClipboardService
@@ -53,6 +54,7 @@ class Assistant:
     scheduler: SchedulerService  # rotinas no horário e heartbeat
     notifications: NotificationService  # avisos também pelo Windows (tela cheia, ilha escondida)
     tray: TrayService  # ícone na bandeja
+    board: BoardService  # quadro do menu Tarefas
     set_hotkey: Callable[[bool], bool]  # liga/desliga o atalho global; devolve se está ativo
     hotkey_active: Callable[[], bool]
 
@@ -320,6 +322,36 @@ class Api:
             return [{**routine, "proxima": upcoming.get(routine["nome"])} for routine in self._memory.routines()]
 
         return self._handle(load)
+
+    # ---- menu Tarefas (quadro) --------------------------------------------------------------
+
+    def board_get(self) -> dict[str, Any]:
+        return self._handle(self._assistant.board.board)
+
+    def task_create(self, title: str, column: str | None = None, fields: dict[str, Any] | None = None) -> dict[str, Any]:
+        def create() -> dict[str, Any]:
+            extra = fields if isinstance(fields, dict) else {}
+            return self._assistant.board.create_task(
+                title, column=column or None, notes=extra.get("notes", ""), priority=extra.get("priority") or "media",
+                due=extra.get("due"), tags=extra.get("tags"),
+            )
+
+        return self._handle(create)
+
+    def task_update(self, task_id: str, changes: dict[str, Any]) -> dict[str, Any]:
+        return self._handle(lambda: self._assistant.board.update_task(task_id, changes))
+
+    def task_move(self, task_id: str, column: str, index: int | None = None) -> dict[str, Any]:
+        return self._handle(lambda: self._assistant.board.move_task(task_id, column, index if isinstance(index, int) else None))
+
+    def task_delete(self, task_id: str) -> dict[str, Any]:
+        return self._handle(lambda: self._assistant.board.delete_task(task_id))
+
+    def board_columns_save(self, columns: list[dict[str, Any]], move_to: str | None = None) -> dict[str, Any]:
+        return self._handle(lambda: self._assistant.board.save_columns(columns, move_to))
+
+    def board_clear_done(self) -> dict[str, Any]:
+        return self._handle(self._assistant.board.clear_done)
 
     # ---- menu Rotinas ----------------------------------------------------------------------
 

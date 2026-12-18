@@ -165,7 +165,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
               if (!chatVisible()) live$.current.openMenu('chat');
               if (live$.current.sounds) sounds.attention();
             }
-            if (action.status === 'done' && /^(nota|lembrete)/.test(action.tool)) setDataVersion((v) => v + 1);
+            if (action.status === 'done' && /^(nota|lembrete|tarefa)/.test(action.tool)) setDataVersion((v) => v + 1);
             break;
           }
           case 'turn_start':

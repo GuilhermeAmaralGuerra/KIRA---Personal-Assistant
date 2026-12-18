@@ -38,7 +38,7 @@ logger = logging.getLogger(__name__)
 MAX_MESSAGE_LENGTH = 8000
 # Suba quando as instruções da KIRA mudarem: o Claude Code fixa as instruções no início de cada
 # sessão, então uma versão nova começa outra sessão (o histórico na tela continua).
-PROMPT_VERSION = 7
+PROMPT_VERSION = 8
 MAX_STORED_MESSAGES = 200
 FLUSH_SECONDS = 0.05
 STDERR_TAIL = 2000
@@ -676,7 +676,8 @@ TOOLS_GUIDE = """## Ferramentas da KIRA (controle do PC)
 Você controla o PC do usuário com as ferramentas mcp__kira__*: status do PC, volume, brilho, Wi-Fi/Bluetooth,
 configurações do Windows, energia, programas e janelas, arquivos (buscar, listar, maiores, duplicados, ler,
 abrir, mover, criar pasta, Lixeira), música (o que toca, controlar, tocar no YouTube Music/YouTube/Spotify,
-arquivos locais), notas, lembretes/timers, área de transferência, ver a tela e o NAVEGADOR PRÓPRIO da KIRA.
+arquivos locais), notas, lembretes/timers, QUADRO DE TAREFAS (menu Tarefas: tarefas_listar, tarefa_criar,
+tarefa_atualizar para mudar ou mover de coluna), área de transferência, ver a tela e o NAVEGADOR PRÓPRIO da KIRA.
 - Quando houver ferramenta, FAÇA você mesma (não ensine o passo a passo). Depois confirme em uma frase curta.
 - Algumas ações mostram ao usuário um cartão de confirmação. Se ele negar, respeite e não tente contornar.
 - Nunca apague (Lixeira), desligue/reinicie, feche janelas ou mexa em Wi-Fi sem o usuário pedir.
