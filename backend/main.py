@@ -14,6 +14,7 @@ from app.services.clipboard_service import ClipboardService
 from app.services.conversation_store import ConversationStore
 from app.services.files_service import FilesService, QuickFolder
 from app.services.integrations import KiraIntegrations, migrate_plain_secrets
+from app.services.memory_history import MemoryHistory
 from app.services.memory_service import MemoryService
 from app.services.music_service import MusicService
 from app.services.notes_service import NotesService
@@ -116,6 +117,7 @@ def main() -> None:
     # ---- assistente: memória, lembretes, área de transferência, navegador e ferramentas ----
     memory = MemoryService(config.MEMORY_DIR)
     memory.ensure_initialized()
+    memory_history = MemoryHistory(memory, config.MEMORY_HISTORY_DIR)
     reminders = ReminderService(JsonStore(config.REMINDERS_FILE, list))
     board = BoardService(JsonStore(config.TASKS_FILE, dict))
     clipboard = ClipboardService(
@@ -156,6 +158,7 @@ def main() -> None:
         settings=settings_service,
         work_dir=config.CLAUDE_WORK_DIR,
         integrations=KiraIntegrations(mcp_server, tool_service, settings_service, vault),
+        history=memory_history,
     )
     # Notificações do Windows (além da pílula): com tela cheia ou a ilha escondida, e sempre com botões.
     notifications = NotificationService(
@@ -185,6 +188,7 @@ def main() -> None:
         day_context=lambda: build_day_context(
             chat.conversations(), tool_service.recent_log(300), datetime.now().date().isoformat()
         ),
+        review=chat.maybe_review,
     )
     def on_reminder(reminder: dict) -> None:
         island.emit("notify", {"kind": "reminder", "reminder": reminder})
@@ -236,7 +240,7 @@ def main() -> None:
         system=system,
         startup=StartupService(Path(sys.executable) if config.IS_FROZEN else None),
         assistant=Assistant(
-            chat=chat, memory=memory, tools=tool_service, reminders=reminders, clipboard=clipboard, browser=browser, vault=vault, scheduler=scheduler,
+            chat=chat, memory=memory, memory_history=memory_history, tools=tool_service, reminders=reminders, clipboard=clipboard, browser=browser, vault=vault, scheduler=scheduler,
             notifications=notifications, tray=tray, board=board, set_hotkey=set_hotkey, hotkey_active=lambda: hotkey.registered,
         ),
     )

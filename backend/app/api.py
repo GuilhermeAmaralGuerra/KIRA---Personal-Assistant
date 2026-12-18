@@ -18,6 +18,8 @@ from app.services.chat_service import ChatService
 from app.services.clipboard_service import ClipboardService
 from app.services.files_service import FilesService
 from app.services.integrations import protect_extra_servers
+from app.services import memory_insights
+from app.services.memory_history import MemoryHistory
 from app.services.memory_service import MemoryService
 from app.services.music_service import MusicService
 from app.services.notes_service import NotesService
@@ -46,6 +48,7 @@ class Assistant:
 
     chat: ChatService
     memory: MemoryService
+    memory_history: MemoryHistory  # o que mudou na memória, com restaurar
     tools: ToolService
     reminders: ReminderService
     clipboard: ClipboardService
@@ -423,16 +426,60 @@ class Api:
         return self._handle(lambda: self._memory.read(path))
 
     def memory_write(self, path: str, content: str) -> dict[str, Any]:
-        return self._handle(lambda: self._memory.write(path, content))
+        return self._handle(lambda: self._by_user(lambda: self._memory.write(path, content), f"Editou {path}"))
 
     def memory_create(self, path: str) -> dict[str, Any]:
-        return self._handle(lambda: self._memory.create(path))
+        return self._handle(lambda: self._by_user(lambda: self._memory.create(path), f"Criou {path}"))
 
     def memory_delete(self, path: str) -> dict[str, Any]:
-        return self._handle(lambda: self._memory.delete(path))
+        return self._handle(lambda: self._by_user(lambda: self._memory.delete(path), f"Apagou {path}"))
 
     def memory_clear(self) -> dict[str, Any]:
-        return self._handle(self._memory.clear)
+        """Apaga toda a memória (fica no histórico: dá para restaurar arquivo por arquivo)."""
+        return self._handle(lambda: self._by_user(self._memory.clear, "Apagou toda a memória"))
+
+    def memory_graph(self) -> dict[str, Any]:
+        return self._handle(lambda: memory_insights.graph(self._memory))
+
+    def memory_health(self) -> dict[str, Any]:
+        return self._handle(lambda: memory_insights.health(self._memory))
+
+    def memory_fix(self, kind: str) -> dict[str, Any]:
+        """Consertos automáticos (sem IA) da tela Saúde."""
+        def fix() -> dict[str, Any]:
+            if kind != "index_missing":
+                raise ValueError("Conserto desconhecido.")
+            count = self._by_user(lambda: memory_insights.index_missing(self._memory), "Completou o índice")
+            return {"fixed": count, "health": memory_insights.health(self._memory)}
+
+        return self._handle(fix)
+
+    def memory_history(self, limit: int = 100, path: str | None = None) -> dict[str, Any]:
+        return self._handle(
+            lambda: self._assistant.memory_history.entries(limit if isinstance(limit, int) else 100, path if isinstance(path, str) else None)
+        )
+
+    def memory_diff(self, entry_id: str, path: str) -> dict[str, Any]:
+        return self._handle(lambda: self._assistant.memory_history.diff(str(entry_id), str(path)))
+
+    def memory_restore(self, entry_id: str, path: str) -> dict[str, Any]:
+        def restore() -> dict[str, Any] | None:
+            if self._chat.state()["replying"]:
+                raise ValueError("Espere a KIRA terminar de responder.")
+            return self._assistant.memory_history.restore(str(entry_id), str(path))
+
+        return self._handle(restore)
+
+    def memory_history_clear(self) -> dict[str, Any]:
+        return self._handle(self._assistant.memory_history.clear)
+
+    def _by_user(self, action: Callable[[], Any], label: str) -> Any:
+        """Mudança feita pelo usuário no menu Memória: entra no histórico (com restaurar)."""
+        history = self._assistant.memory_history
+        before = history.capture()
+        result = action()
+        history.record(before, "voce", label)
+        return result
 
     def memory_open_folder(self) -> dict[str, Any]:
         def open_folder() -> None:

@@ -23,7 +23,7 @@ import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 import json
 from typing import Any, Protocol
@@ -38,7 +38,7 @@ logger = logging.getLogger(__name__)
 MAX_MESSAGE_LENGTH = 8000
 # Suba quando as instruções da KIRA mudarem: o Claude Code fixa as instruções no início de cada
 # sessão, então uma versão nova começa outra sessão (o histórico na tela continua).
-PROMPT_VERSION = 8
+PROMPT_VERSION = 9
 MAX_STORED_MESSAGES = 200
 FLUSH_SECONDS = 0.05
 STDERR_TAIL = 2000
@@ -56,6 +56,20 @@ MCP_TOOL_TIMEOUT_MS = "600000"
 
 MAX_QUEUED_TURNS = 5
 NOTHING_REPLY = "NADA"
+# Revisão da memória: quantas mensagens novas do usuário (desde a última revisão) valem uma revisão.
+REVIEW_MIN_NEW_MESSAGES = 2
+REVIEW_LABEL = "Revisão da memória"
+REVIEW_PROMPT = (
+    "[Revisão da memória pela KIRA (automática; o usuário não vê esta mensagem nem a resposta). Releia esta "
+    "conversa desde a última revisão e guarde na memória o que for DURADOURO e útil: fatos sobre o usuário, "
+    "preferências, pessoas e quem são, projetos, decisões, datas importantes (AAAA-MM-DD) e correções sobre o "
+    "seu jeito de ajudar. Atualize o arquivo certo em vez de duplicar, cite arquivos novos no MEMORIA.md e, se algo "
+    "relevante aconteceu hoje, escreva 1 linha no diario/AAAA-MM-DD.md de hoje. Não guarde o que só importa a esta "
+    "conversa nem dados sensíveis. Se já estiver tudo guardado, não mude nada. Não use as ferramentas do PC. "
+    "No fim, responda só NADA.]"
+)
+# Origem da rodada → quem mudou a memória (no histórico da memória).
+HISTORY_SOURCES = {"schedule": "rotina", "heartbeat": "heartbeat", "review": "revisao"}
 
 
 @dataclass(frozen=True)
@@ -64,8 +78,9 @@ class AutoTurn:
 
     prompt: str  # o que vai para o Claude
     label: str  # o que aparece na conversa ("Rotina: Bom dia")
-    origin: str = "schedule"  # "schedule" (rotina agendada) ou "heartbeat"
+    origin: str = "schedule"  # "schedule" (rotina agendada), "heartbeat" ou "review" (revisão da memória)
     quiet: bool = False  # só aparece se a resposta não for "NADA"
+    silent: bool = False  # nunca aparece na conversa (revisão da memória)
 
 
 def is_nothing_reply(content: str) -> bool:
@@ -88,6 +103,14 @@ class Integrations(Protocol):
     def allow_attachments(self, paths: list[str]) -> None: ...
 
 
+class MemoryRecorder(Protocol):
+    """Histórico da memória (services/memory_history.py): o que cada resposta mudou."""
+
+    def capture(self) -> dict[str, str] | None: ...
+
+    def record(self, before: dict[str, str] | None, source: str, label: str = "") -> dict[str, Any] | None: ...
+
+
 class ChatService:
     def __init__(
         self,
@@ -98,8 +121,13 @@ class ChatService:
         find_executable: Callable[[], str | None] = claude_cli.find_executable,
         start_process: ProcessStarter = claude_cli.start_print_process,
         integrations: Integrations | None = None,
+        history: MemoryRecorder | None = None,
+        clock: Callable[[], datetime] = lambda: datetime.now().astimezone(),
     ) -> None:
         self._store = store
+        self._history = history
+        self._clock = clock
+        self._turn_label = ""  # o que aparece no histórico da memória ("Conversa: ...")
         self._integrations = integrations
         self._memory = memory
         self._settings = settings
@@ -198,6 +226,7 @@ class ChatService:
         data["messages"].append(user_message)
         self._write(data)
         self._live_conversation = data["conversation_id"]
+        self._turn_label = content.splitlines()[0][:80]
         threading.Thread(target=self._run_turn, args=(executable, prompt), daemon=True).start()
         return {"user": user_message, "assistant": self._live}
 
@@ -240,8 +269,35 @@ class ChatService:
             self._write(data)
             self._emit({"type": "turn_start", "user": marker, "assistant": self._live})
         self._live_conversation = data["conversation_id"]
+        self._turn_label = turn.label
         logger.info("Rodada automática: %s", turn.label)
         threading.Thread(target=self._run_turn, args=(executable, turn.prompt), daemon=True).start()
+
+    def maybe_review(self, idle_minutes: int) -> bool:
+        """Revisão da memória: a conversa ficou parada e teve mensagens novas desde a última revisão.
+
+        Roda na mesma sessão (o Claude ainda tem a conversa) e nunca aparece na tela; o que mudar na
+        memória fica no histórico da memória. Devolve se começou.
+        """
+        with self._lock:
+            if self._live is not None or self._queue:
+                return False
+        data = self._read()
+        users = [m for m in data["messages"] if m["role"] == "user" and not m.get("origin")]
+        if len(users) - data["reviewed_messages"] < REVIEW_MIN_NEW_MESSAGES or not data["messages"]:
+            return False
+        try:
+            last = datetime.fromisoformat(str(data["messages"][-1].get("created_at")))
+        except ValueError:
+            return False
+        if self._clock() - last < timedelta(minutes=idle_minutes):
+            return False
+        data["reviewed_messages"] = len(users)  # marcada mesmo se falhar: não insiste a cada 20 s
+        self._write(data)
+        if not data["session_started"] or data["prompt_version"] != PROMPT_VERSION or data["session_cwd"] != str(self._memory.root):
+            return False  # a sessão do Claude não tem mais essa conversa (instruções novas ou memória desligada)
+        turn = AutoTurn(prompt=REVIEW_PROMPT, label=REVIEW_LABEL, origin="review", quiet=True, silent=True)
+        return self.run_automatic(turn, wait=False)
 
     def record_action(self, action: dict[str, Any]) -> None:
         """Cartão de ação (vindo das ferramentas): entra na resposta ao vivo e vai para a tela."""
@@ -296,6 +352,8 @@ class ChatService:
     # ---- execução de uma rodada --------------------------------------------------------
 
     def _run_turn(self, executable: str, prompt: str) -> None:
+        memory_on = self._settings.get()["ai"]["memory_enabled"]
+        before = self._capture_memory() if memory_on else None
         try:
             outcome = self._execute(executable, prompt)
             if outcome.get("retry_new_session") or outcome.get("retry_resume"):
@@ -310,7 +368,35 @@ class ChatService:
         except Exception:  # noqa: BLE001 - a resposta sempre termina, com erro amigável
             logger.exception("Erro ao conversar com o Claude Code")
             outcome = {"error": "Algo deu errado ao falar com o Claude. Tente de novo."}
+        if before is not None:
+            self._record_memory(before)
         self._finish(outcome)
+
+    def _capture_memory(self) -> dict[str, str] | None:
+        if self._history is None:
+            return None
+        try:
+            return self._history.capture()
+        except Exception:  # noqa: BLE001 - sem histórico, a conversa continua
+            logger.exception("Falha ao ler a memória para o histórico")
+            return None
+
+    def _record_memory(self, before: dict[str, str]) -> None:
+        """Guarda no histórico o que a resposta mudou na memória e marca os arquivos na mensagem."""
+        assert self._history is not None
+        origin = self._auto.origin if self._auto else None
+        source = HISTORY_SOURCES.get(origin or "", "conversa")
+        try:
+            entry = self._history.record(before, source, self._turn_label)
+        except Exception:  # noqa: BLE001
+            logger.exception("Falha ao guardar o histórico da memória")
+            return
+        if not entry:
+            return
+        with self._lock:
+            if self._live is not None:
+                self._live["memory_changed"] = True
+                self._live["memory_files"] = [change["path"] for change in entry["changes"]][:20]
 
     def _execute(self, executable: str, prompt: str) -> dict[str, Any]:
         ai = self._settings.get()["ai"]
@@ -514,8 +600,8 @@ class ChatService:
         live["content"] = live["content"].strip()
         if turn is not None:
             live["origin"] = turn.origin
-        if turn is not None and turn.quiet and (outcome.get("error") or outcome.get("stopped") or is_nothing_reply(live["content"])):
-            # Heartbeat sem novidade (ou que falhou): não aparece nada para o usuário.
+        if turn is not None and (turn.silent or (turn.quiet and (outcome.get("error") or outcome.get("stopped") or is_nothing_reply(live["content"])))):
+            # Heartbeat sem novidade (ou que falhou) e revisão da memória: não aparece nada para o usuário.
             if outcome.get("error"):
                 logger.warning("Rodada automática silenciosa falhou (%s): %s", turn.label, outcome["error"])
             self._emit({"type": "done", "message": live, "reconnect": False, "discarded": True})
@@ -768,6 +854,8 @@ Como usar:
 - Atualize o arquivo certo em vez de duplicar; corrija ou apague o que estiver errado. Ao criar um
   arquivo novo, adicione-o ao índice.
 - Use datas absolutas (AAAA-MM-DD), nunca "ontem" ou "semana que vem".
+- Uma mensagem que começa com [Revisão da memória pela KIRA ...] vem do app, não do usuário: siga o que ela pede.
+- O usuário vê o histórico de tudo o que muda na memória (e pode desfazer): mude com cuidado e com motivo.
 - Uma mensagem que começa com [Aviso da KIRA: ...] traz um aviso do app (não é o usuário falando): a memória
   mudou desde a mensagem anterior. Use o índice que vier nele no lugar do índice abaixo e releia os arquivos
   alterados antes de confiar no que leu deles antes. Não comente o aviso com o usuário.
@@ -884,6 +972,8 @@ def _empty_conversation(rate_limit: dict[str, Any] | None) -> dict[str, Any]:
         # Estado da memória na última mensagem enviada (para avisar o Claude do que mudou depois).
         "memory_snapshot": {},
         "memory_index_hash": "",
+        # Mensagens do usuário já revisadas pela revisão automática da memória.
+        "reviewed_messages": 0,
     }
 
 

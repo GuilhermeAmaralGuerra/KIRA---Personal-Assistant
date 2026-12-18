@@ -69,6 +69,12 @@ def default_settings(music_folder: str) -> dict[str, Any]:
             "heartbeat_enabled": False,
             "heartbeat_minutes": 60,
         },
+        # Memória de longo prazo.
+        "memory": {
+            # Quando a conversa fica parada, a KIRA relê o que foi dito e guarda o que for duradouro.
+            "auto_review": True,
+            "review_idle_minutes": 20,
+        },
         "notifications": {
             # Notificação do Windows além da pílula: "auto" (tela cheia ou ilha escondida), "always" ou "never".
             "windows": "auto",
@@ -150,6 +156,8 @@ class SettingsService:
         schedule = settings["schedule"]
         schedule["catchup_hours"] = _clamp(int(schedule["catchup_hours"]), 0, 24)
         schedule["heartbeat_minutes"] = _clamp(int(schedule["heartbeat_minutes"]), 15, 720)
+
+        settings["memory"]["review_idle_minutes"] = _clamp(int(settings["memory"]["review_idle_minutes"]), 5, 240)
 
         if settings["notifications"]["windows"] not in NOTIFICATION_MODES:
             settings["notifications"]["windows"] = "auto"

@@ -409,7 +409,7 @@ def test_default_routine_is_added_once_for_old_users(env):
     env.memory.write("dados/rotinas.json", json.dumps({"rotinas": [{"nome": "Minha", "passos": []}]}))
 
     env.scheduler.add_default_routines()
-    assert [r["nome"] for r in env.memory.routines()] == ["Minha", "Resumo da noite"]
+    assert [r["nome"] for r in env.memory.routines()] == ["Minha", "Resumo da noite", "Organizar memória"]
 
     env.memory.write("dados/rotinas.json", json.dumps({"rotinas": [{"nome": "Minha", "passos": []}]}))  # apagou
     env.reopen()

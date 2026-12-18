@@ -177,7 +177,12 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           case 'done':
             setLive(null);
             setActivity(null);
-            if (event.discarded) break; // verificação periódica sem novidade: nada aparece
+            if (event.discarded) {
+              // Verificação periódica sem novidade ou revisão da memória: nada aparece na conversa,
+              // mas se a memória mudou, as telas que a mostram recarregam.
+              if (event.message.memory_changed) setMemoryVersion((value) => value + 1);
+              break;
+            }
             setMessages((current) => [
               ...current.filter((m) => m.id !== event.message.id && m.id !== event.user?.id),
               ...(event.user ? [event.user] : []),

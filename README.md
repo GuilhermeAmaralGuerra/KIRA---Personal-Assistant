@@ -36,6 +36,8 @@ diz no fim se foi arraste ou clique.
   Permitir / Sempre permitir / Negar), **anexos** (clipe, Ctrl+V de prints, arrastar e soltar), **histórico de conversas**,
   uso do plano e botão **Parar tudo**.
 - **Memória**: o que a KIRA sabe sobre você (`.md` e `.json`), para ver, editar, criar e apagar, com aviso de privacidade.
+  Abas **Arquivos** (editor e busca), **Mapa** (o "cérebro": arquivos e assuntos ligados), **Histórico** (o que mudou, com
+  antes × depois e restaurar) e **Visão geral** (saúde, consertos e memória de longo prazo).
 - **Músicas**: o que toca no PC (Spotify, YouTube Music...) e arquivos locais.
 - **Arquivos**: navegação, busca e espaço ocupado.
 - **Notas e lembretes**: notas rápidas e **lembretes/timers** (a KIRA avisa na pílula na hora certa).
@@ -83,7 +85,7 @@ aleatória, **token secreto por abertura** e bloqueio de Host/Origin externos. S
 pichau.com.br", "tocar ciclo de karma", "youtube lofi", "google ...", "timer 10 min café", "nota: ...", "bloquear o pc",
 "status", "dormir"... rodam **na hora, sem passar pelo Claude** (não gastam o plano), pela paleta ou pela resposta rápida da expandida.
 
-**Rotinas**: `memoria/dados/rotinas.json` ("Bom dia", "Modo foco" e "Resumo da noite" de exemplo). Peça "bom dia" ou clique na
+**Rotinas**: `memoria/dados/rotinas.json` ("Bom dia", "Modo foco", "Resumo da noite" e "Organizar memória" de exemplo). Peça "bom dia" ou clique na
 tela Início: a KIRA executa os passos com as ferramentas.
 
 ### Bandeja e notificações do Windows
@@ -163,6 +165,25 @@ não guarda senhas, documentos ou dados bancários. O app mostra o aviso: **a KI
 - **Memória atualizada no meio da conversa**: as instruções (com o índice) ficam fixas desde o início da sessão do Claude
   Code. Se a memória mudar depois (pelo menu ou pela própria KIRA), a próxima mensagem leva um `[Aviso da KIRA: ...]` com os
   arquivos alterados e, se o índice mudou, o índice novo (`memory_change_note` em `chat_service.py`). O aviso não aparece na tela.
+- **Histórico com restaurar** (`services/memory_history.py`): antes de cada resposta, edição no menu, rotina ou revisão, o
+  texto dos arquivos é lido; o que mudou vira uma entrada (quem mudou, quando, + e − linhas) com o texto de antes e de depois
+  em `.kira/memoria-historico/` (fora do alcance do Claude; cada versão guardada uma vez, até 300 entradas). A aba Histórico
+  mostra a diferença linha a linha e **restaura** a versão anterior de qualquer arquivo, inclusive depois de "Apagar toda a
+  memória". No chat, cada resposta mostra em quais arquivos a KIRA anotou.
+- **Revisão automática** (memória de longo prazo): quando a conversa fica parada (20 min, configurável) e teve pelo menos 2
+  mensagens novas, a KIRA relê a conversa na mesma sessão e guarda o que for duradouro (pessoas, preferências, decisões,
+  datas) e uma linha no diário. Não aparece na conversa ("NADA"), só no Histórico. Liga/desliga em Memória → Visão geral
+  (`ChatService.maybe_review`, chamado pelo agendador).
+- **Organização semanal**: rotina "Organizar memória" (domingo, 20:00) que junta duplicados, tira o desatualizado, resume
+  diários com mais de 60 dias por mês e mantém o índice curto. Também pelo botão **Organizar agora**.
+- **Mapa** (`services/memory_insights.py` + `features/memory/graph.ts`): arquivos e assuntos (títulos `##`/`###`, rotinas) são
+  nós; links `[..](..)` e menções (nome de um assunto ou arquivo citado em outro, sem acento) são ligações. Física própria
+  (sem bibliotecas), com zoom, arrastar, destacar e clicar para abrir.
+- **Visão geral**: nota de 0 a 100, números (arquivos, assuntos, palavras, dias de diário, tamanho do índice) e o que vale
+  arrumar: índice grande, arquivos fora do índice (botão **Arrumar** completa o índice sem IA), links quebrados, JSON com
+  erro, arquivos grandes e diários antigos.
+- Sem banco de dados nem busca por significado por enquanto: com poucos arquivos, o Claude lê e busca direto. Fica para
+  quando a memória passar de centenas de arquivos.
 
 ## Como usar
 
@@ -238,7 +259,7 @@ scripts\build.bat
 ## Próximos passos
 
 - **Voz**: atalho/🎤 com o ditado do Windows (Win+H) + resposta falada (vozes Maria/Daniel); "Ei KIRA" offline opcional.
-- Indexar a memória num SQLite (busca por texto e por significado).
+- Indexar a memória num SQLite (busca por texto e por significado) quando ela crescer.
 
 ## Limitações conhecidas
 

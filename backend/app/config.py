@@ -47,7 +47,7 @@ DATA_DIR_OVERRIDDEN = bool(os.environ.get("KIRA_DATA_DIR", "").strip())
 def set_data_dir(data_dir: Path) -> None:
     """Define a pasta de dados e todos os caminhos dentro dela."""
     global DATA_DIR, SETTINGS_FILE, NOTES_FILE, CHAT_FILE, CONVERSATIONS_DIR, REMINDERS_FILE, ACTIONS_LOG_FILE, SCHEDULE_STATE_FILE, TASKS_FILE
-    global MEMORY_DIR, CLAUDE_WORK_DIR, ATTACHMENTS_DIR, BROWSER_PROFILE_DIR, LOGS_DIR
+    global MEMORY_DIR, CLAUDE_WORK_DIR, ATTACHMENTS_DIR, BROWSER_PROFILE_DIR, LOGS_DIR, MEMORY_HISTORY_DIR
     DATA_DIR = data_dir
     SETTINGS_FILE = DATA_DIR / "settings.json"
     NOTES_FILE = DATA_DIR / "notes.json"
@@ -67,6 +67,8 @@ def set_data_dir(data_dir: Path) -> None:
     CLAUDE_WORK_DIR = DATA_DIR / ".kira"
     ATTACHMENTS_DIR = CLAUDE_WORK_DIR / "anexos"
     BROWSER_PROFILE_DIR = CLAUDE_WORK_DIR / "navegador"
+    # Versões anteriores dos arquivos da memória (histórico com "restaurar"), fora do alcance do Claude.
+    MEMORY_HISTORY_DIR = CLAUDE_WORK_DIR / "memoria-historico"
 
 
 set_data_dir(resolve_data_dir(os.environ, Path.home()))
