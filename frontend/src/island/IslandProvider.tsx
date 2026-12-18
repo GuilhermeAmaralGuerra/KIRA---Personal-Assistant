@@ -55,7 +55,8 @@ interface IslandContextValue {
   closePalette: () => void;
   /** Lembretes que dispararam e esperam o usuário (concluir ou adiar). */
   alerts: Reminder[];
-  resolveAlert: (reminder: Reminder, action: 'done' | 'snooze') => void;
+  /** Concluir ou adiar (por `minutes`, padrão 5) um lembrete que disparou. */
+  resolveAlert: (reminder: Reminder, action: 'done' | 'snooze', minutes?: number) => void;
   /** Modo dormir: a ilha vira uma pílula mini e as buscas em segundo plano param. */
   sleep: (reason?: SleepReason) => void;
   wake: (to?: 'collapsed' | 'peek') => void;
@@ -245,11 +246,12 @@ export function IslandProvider({ children }: { children: ReactNode }) {
   }, [showAlert]);
 
   const resolveAlert = useCallback(
-    (reminder: Reminder, action: 'done' | 'snooze') => {
+    (reminder: Reminder, action: 'done' | 'snooze', minutes = 5) => {
       setAlerts((current) => current.filter((r) => r.id !== reminder.id));
-      const request = action === 'done' ? bridge.reminderDismiss(reminder.id) : bridge.reminderSnooze(reminder.id, 5);
+      const request = action === 'done' ? bridge.reminderDismiss(reminder.id) : bridge.reminderSnooze(reminder.id, minutes);
+      const later = minutes >= 60 && minutes % 60 === 0 ? `${minutes / 60} ${minutes === 60 ? 'hora' : 'horas'}` : `${minutes} minutos`;
       request
-        .then(() => action === 'snooze' && notify.info('Ok, te lembro de novo em 5 minutos.'))
+        .then(() => action === 'snooze' && notify.info(`Ok, te lembro de novo em ${later}.`))
         .catch((error) => notify.error(errorMessage(error)));
       if (live.current.alerts.length <= 1 && !hovering.current && live.current.mode === 'peek') scheduleCollapse(PEEK_LEAVE_DELAY_MS);
     },

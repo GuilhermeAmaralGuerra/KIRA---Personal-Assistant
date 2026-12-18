@@ -4,7 +4,7 @@ import os
 from datetime import datetime
 from typing import Any
 
-from app.services.reminder_service import parse_when
+from app.services.reminder_service import WEEKDAYS, describe_repeat, parse_when
 from app.services.tools.base import CONFIRM, FREE, Tool, ToolContext, ToolResult, schema, short, text_arg
 from app.utils import system_control as sc
 from app.utils import web, win32
@@ -33,26 +33,55 @@ def _format_due(iso: str) -> str:
     return f"{day} às {due.strftime('%H:%M')}"
 
 
+def repeat_from_args(args: dict[str, Any], when: datetime | None) -> dict[str, Any] | None:
+    """'repetir' da ferramenta → repetição do ReminderService."""
+    kind = text_arg(args, "repetir", required=False, limit=20).lower()
+    if kind in ("", "nao", "não"):
+        return None
+    if kind == "diario":
+        return {"every": "day"}
+    if kind == "dias_uteis":
+        return {"every": "week", "days": list(WEEKDAYS)}
+    if kind == "mensal":
+        return {"every": "month"}
+    if kind == "semanal":
+        days = args.get("dias_semana") or ([when.isoweekday()] if when else [])
+        return {"every": "week", "days": days}
+    raise ValueError("'repetir' deve ser nao, diario, dias_uteis, semanal ou mensal.")
+
+
 def _reminder_create(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
     text = text_arg(args, "texto", limit=300)
     minutes = args.get("em_minutos")
     when_raw = text_arg(args, "quando", required=False, limit=40)
     if isinstance(minutes, (int, float)) and not isinstance(minutes, bool):
+        if args.get("repetir") not in (None, "", "nao", "não"):
+            raise ValueError("Lembretes que se repetem precisam de 'quando' (data e hora da primeira vez).")
         reminder = ctx.reminders.create(text, in_minutes=float(minutes), kind="timer" if args.get("timer") else "lembrete")
     elif when_raw:
-        reminder = ctx.reminders.create(text, when=parse_when(when_raw))
+        when = parse_when(when_raw)
+        reminder = ctx.reminders.create(text, when=when, repeat=repeat_from_args(args, when))
     else:
         raise ValueError("Informe 'quando' (AAAA-MM-DD HH:MM) ou 'em_minutos'.")
     ctx.emit_ui("reminders", {"action": "changed"})
     when = _format_due(reminder["due"])
-    return ToolResult(text=f"Lembrete marcado para {when}: {reminder['text']} (id {reminder['id']}).", summary=f"{when} · {short(text, 40)}")
+    repeat = describe_repeat(reminder.get("repeat"))
+    repeat_text = f", repetindo {repeat}" if repeat else ""
+    return ToolResult(
+        text=f"Lembrete marcado para {when}{repeat_text}: {reminder['text']} (id {reminder['id']}).",
+        summary=f"{when}{f' ({repeat})' if repeat else ''} · {short(text, 40)}",
+    )
 
 
 def _reminders_list(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
     items = ctx.reminders.list_all()
     if not items:
         return ToolResult(text="Nenhum lembrete pendente.", summary="Nenhum")
-    lines = [f"- [{r['id']}] {_format_due(r['due'])}: {r['text']}" for r in items]
+    def describe(reminder: dict[str, Any]) -> str:
+        repeat = f" (repete: {reminder['repeat_label']})" if reminder.get("repeat_label") else ""
+        return f"- [{reminder['id']}] {_format_due(reminder['due'])}{repeat}: {reminder['text']}"
+
+    lines = [describe(r) for r in items]
     return ToolResult(text="Lembretes:\n" + "\n".join(lines), summary=f"{len(items)} lembretes")
 
 
@@ -143,9 +172,13 @@ TOOLS = [
          _note_create, label="Criando uma nota"),
     Tool("lembrete_criar", "Criar lembrete",
          "Cria um lembrete/timer: a KIRA avisa na tela na hora. Use 'quando' (AAAA-MM-DD HH:MM, hora local) ou "
-         "'em_minutos' (timer). Para timers, timer=true.",
+         "'em_minutos' (timer). Para timers, timer=true. Para repetir ('todo dia útil às 9h', 'toda segunda'), use "
+         "'quando' com a primeira vez e repetir=diario|dias_uteis|semanal|mensal (semanal: dias_semana, 1=segunda...7=domingo). "
+         "Cancelar um lembrete que se repete cancela as próximas vezes.",
          schema({"texto": {"type": "string"}, "quando": {"type": "string"}, "em_minutos": {"type": "number", "minimum": 0.1},
-                 "timer": {"type": "boolean"}}, ["texto"]),
+                 "timer": {"type": "boolean"},
+                 "repetir": {"type": "string", "enum": ["nao", "diario", "dias_uteis", "semanal", "mensal"]},
+                 "dias_semana": {"type": "array", "items": {"type": "integer", "minimum": 1, "maximum": 7}}}, ["texto"]),
          _reminder_create, label=lambda a: f"Lembrete: {short(str(a.get('texto', '')), 40)}"),
     Tool("lembretes_listar", "Ver lembretes", "Lista os lembretes e timers pendentes.", schema(), _reminders_list, label="Vendo os lembretes"),
     Tool("lembrete_cancelar", "Cancelar lembrete", "Cancela um lembrete pelo id.", schema({"id": {"type": "string"}}, ["id"]),

@@ -111,8 +111,15 @@ export function HomeMenu() {
           ) : (
             <div className="chips">
               {routines.map((routine) => (
-                <button key={routine.nome} type="button" className="chip" onClick={() => runRoutine(routine)} title={`${routine.passos} passos`}>
+                <button
+                  key={routine.nome}
+                  type="button"
+                  className="chip"
+                  onClick={() => runRoutine(routine)}
+                  title={`${routine.passos} passos${routine.agenda?.ativa ? ` · roda sozinha às ${routine.agenda.hora}` : ''}`}
+                >
                   <Play size={11} aria-hidden /> {routine.nome}
+                  {routine.agenda?.ativa && <span className="chip__meta">{routine.agenda.hora}</span>}
                 </button>
               ))}
             </div>

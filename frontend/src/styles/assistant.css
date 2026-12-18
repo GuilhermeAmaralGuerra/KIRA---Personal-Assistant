@@ -552,6 +552,29 @@
   color: #f59e0b;
 }
 
+/* Rodada que a KIRA começou sozinha ("Rotina: Bom dia") no lugar da bolha do usuário. */
+.chat__auto-turn {
+  display: flex;
+  align-items: center;
+  align-self: center;
+  gap: 6px;
+  margin: 4px auto;
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-faint);
+  font-size: 11.5px;
+}
+
+.chat__auto-turn span {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.chat__auto-turn svg {
+  color: var(--accent-strong);
+}
+
 .memory__body--searching {
   grid-template-columns: 320px 1fr;
 }
@@ -1728,6 +1751,103 @@ kbd {
   flex: none;
   width: 200px;
   color-scheme: inherit;
+}
+
+.chip__meta {
+  margin-left: 2px;
+  color: var(--text-faint);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Configurações → Rotinas e agendamentos */
+.routine-schedules {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 4px 0 8px;
+}
+
+.routine-schedules--off {
+  opacity: 0.55;
+}
+
+.routine-schedule {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.routine-schedule--off .routine-schedule__when {
+  opacity: 0.6;
+}
+
+.routine-schedule__name {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.routine-schedule__name svg {
+  color: var(--accent-strong);
+}
+
+.routine-schedule__name .hint {
+  font-weight: 400;
+}
+
+.routine-schedule__when {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.weekday-picker {
+  display: flex;
+  gap: 3px;
+}
+
+.weekday-picker__day {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  color: var(--text-faint);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.weekday-picker__day:hover {
+  color: var(--text);
+}
+
+.weekday-picker__day--on {
+  border-color: transparent;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.reminder-form .reminder-form__repeat {
+  flex: none;
+  width: 150px;
+}
+
+.reminder__repeat {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 8px;
+  color: var(--accent-strong);
 }
 
 .reminder-list {

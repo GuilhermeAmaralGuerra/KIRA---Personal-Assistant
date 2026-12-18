@@ -1,5 +1,6 @@
 import {
-  BookOpen, Brain, FileText, Globe, History, MessageSquarePlus, MonitorCog, Music2, Paperclip, Save, SendHorizontal, Square, Trash2, X,
+  BookOpen, Brain, CalendarClock, FileText, Globe, History, MessageSquarePlus, MonitorCog, Music2, Paperclip, Radar, Save, SendHorizontal,
+  Square, Trash2, X,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent } from 'react';
 
@@ -269,6 +270,17 @@ export function ChatMenu() {
 }
 
 function MessageBubble({ message, onOpenMemory }: { message: ChatMessage; onOpenMemory: () => void }) {
+  if (message.role === 'user' && message.origin) {
+    // A KIRA começou sozinha: em vez da bolha do usuário, uma linha discreta ("Rotina: Bom dia").
+    const Icon = message.origin === 'heartbeat' ? Radar : CalendarClock;
+    return (
+      <div className="chat__auto-turn" role="note">
+        <Icon size={12} aria-hidden />
+        <span>{message.content}</span>
+        <time dateTime={message.created_at}>{new Date(message.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</time>
+      </div>
+    );
+  }
   if (message.role === 'user') {
     return (
       <div className="bubble-group bubble-group--user">

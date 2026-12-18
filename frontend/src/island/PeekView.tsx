@@ -13,6 +13,13 @@ import { formatLongDate, formatTime, greetingFor } from '../utils/format';
 import { useIsland } from './IslandProvider';
 import { MENUS } from './menus';
 
+/** Adiar um lembrete que disparou. */
+const SNOOZE_OPTIONS = [
+  { minutes: 5, label: '5 min' },
+  { minutes: 15, label: '15 min' },
+  { minutes: 60, label: '1 h' },
+];
+
 /** Visão expandida ao passar o mouse: saudação, resposta rápida, atalhos para os menus e player. */
 export function PeekView() {
   const { settings, app } = useSettings();
@@ -59,10 +66,17 @@ export function PeekView() {
             </p>
             <p className="peek__alert-title">{alert.text}</p>
           </div>
-          <div className="peek__alert-actions">
-            <Button icon={TimerReset} onClick={() => resolveAlert(alert, 'snooze')}>
-              Adiar 5 min
-            </Button>
+          <div className="peek__alert-actions" role="group" aria-label="Adiar ou concluir">
+            {SNOOZE_OPTIONS.map(({ minutes, label }, index) => (
+              <Button
+                key={minutes}
+                icon={index === 0 ? TimerReset : undefined}
+                onClick={() => resolveAlert(alert, 'snooze', minutes)}
+                title={`Adiar ${label}`}
+              >
+                {label}
+              </Button>
+            ))}
             <Button variant="primary" icon={Check} onClick={() => resolveAlert(alert, 'done')}>
               Concluir
             </Button>

@@ -46,7 +46,7 @@ DATA_DIR_OVERRIDDEN = bool(os.environ.get("KIRA_DATA_DIR", "").strip())
 
 def set_data_dir(data_dir: Path) -> None:
     """Define a pasta de dados e todos os caminhos dentro dela."""
-    global DATA_DIR, SETTINGS_FILE, NOTES_FILE, CHAT_FILE, CONVERSATIONS_DIR, REMINDERS_FILE, ACTIONS_LOG_FILE
+    global DATA_DIR, SETTINGS_FILE, NOTES_FILE, CHAT_FILE, CONVERSATIONS_DIR, REMINDERS_FILE, ACTIONS_LOG_FILE, SCHEDULE_STATE_FILE
     global MEMORY_DIR, CLAUDE_WORK_DIR, ATTACHMENTS_DIR, BROWSER_PROFILE_DIR, LOGS_DIR
     DATA_DIR = data_dir
     SETTINGS_FILE = DATA_DIR / "settings.json"
@@ -54,6 +54,8 @@ def set_data_dir(data_dir: Path) -> None:
     CHAT_FILE = DATA_DIR / "conversa.json"  # formato antigo (migrado para conversas/)
     CONVERSATIONS_DIR = DATA_DIR / "conversas"
     REMINDERS_FILE = DATA_DIR / "lembretes.json"
+    # O que os agendamentos já rodaram (rotinas no horário, heartbeat), para não repetir ao reabrir.
+    SCHEDULE_STATE_FILE = DATA_DIR / "agendamentos.json"
     ACTIONS_LOG_FILE = DATA_DIR / "acoes.jsonl"
     # Registro técnico (erros e avisos) para diagnóstico: logs/kira.log, até 5 arquivos de 1 MB.
     LOGS_DIR = DATA_DIR / "logs"

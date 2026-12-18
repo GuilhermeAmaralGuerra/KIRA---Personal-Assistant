@@ -14,7 +14,9 @@ import type {
   QuickPreview,
   QuickResult,
   Reminder,
+  ReminderRepeat,
   Routine,
+  RoutineAgenda,
   ToolInfo,
   DirectoryListing,
   DisplayOptions,
@@ -103,12 +105,14 @@ export const bridge = {
   quickRun: (text: string) => call<QuickResult>('quick_run', text),
 
   remindersList: () => call<Reminder[]>('reminders_list'),
-  reminderCreate: (text: string, when: string) => call<Reminder>('reminder_create', text, when),
+  reminderCreate: (text: string, when: string, repeat: ReminderRepeat | null = null) => call<Reminder>('reminder_create', text, when, repeat),
   reminderCancel: (id: string) => call<Reminder>('reminder_cancel', id),
   reminderDismiss: (id: string) => call<Reminder>('reminder_dismiss', id),
   reminderSnooze: (id: string, minutes = 5) => call<Reminder>('reminder_snooze', id, minutes),
 
   routines: () => call<Routine[]>('routines'),
+  /** Liga/muda (agenda) ou tira (null) o horário de uma rotina. */
+  routineSchedule: (name: string, agenda: RoutineAgenda | null) => call<Routine[]>('routine_schedule', name, agenda),
   browserStatus: () => call<BrowserStatus>('browser_status'),
   browserClose: () => call<null>('browser_close'),
   browserClear: () => call<Settings>('browser_clear'),

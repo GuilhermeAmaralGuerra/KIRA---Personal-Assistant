@@ -168,10 +168,21 @@ export function ChatProvider({ children }: { children: ReactNode }) {
             if (action.status === 'done' && /^(nota|lembrete)/.test(action.tool)) setDataVersion((v) => v + 1);
             break;
           }
+          case 'turn_start':
+            // A KIRA começou sozinha (rotina no horário): a linha "Rotina: ..." entra e a resposta vem ao vivo.
+            setMessages((current) => [...current.filter((m) => m.id !== event.user.id), event.user]);
+            setLive((current) => current ?? event.assistant);
+            setActivity('Pensando');
+            break;
           case 'done':
             setLive(null);
             setActivity(null);
-            setMessages((current) => [...current.filter((m) => m.id !== event.message.id), event.message]);
+            if (event.discarded) break; // verificação periódica sem novidade: nada aparece
+            setMessages((current) => [
+              ...current.filter((m) => m.id !== event.message.id && m.id !== event.user?.id),
+              ...(event.user ? [event.user] : []),
+              event.message,
+            ]);
             if (event.message.memory_changed) setMemoryVersion((value) => value + 1);
             if (event.reconnect) void refreshConnection();
             glow(event.message.status === 'error' ? 'sad' : 'happy', event.message.status === 'error' ? 5000 : 2200);
