@@ -3,6 +3,7 @@ import type { BridgeResponse } from './api';
 import { normalize } from '../island/normalize';
 import { emitLocal } from './events';
 import type {
+  AgendaCalendar, AgendaEvent, AgendaItem, AgendaOccurrence, AgendaPrefs, EventFields,
   Board, BoardColumnDraft, BoardTask,
   ChatMessage, ChatState, MemoryFileContent, MemoryGraph, MemoryHealth, MemoryHistoryEntry, Note, Reminder, ReminderRepeat, Routine, RoutineAgenda, RoutineFull, RoutinesState, Settings,
   SettingsPatch,
@@ -337,6 +338,58 @@ const handlers: Record<string, (...args: unknown[]) => unknown> = {
     delete memoryFiles[String(path)];
     return null;
   },
+  agenda_get: (start, end) => ({ calendars: agendaCalendars, prefs: agendaPrefs, events: mockOccurrences(String(start), String(end)), items: mockItems(String(start), String(end)) }),
+  agenda_search: (query) => {
+    const term = normalize(String(query));
+    return agendaEvents
+      .filter((e) => term && normalize(`${e.title} ${e.location} ${e.notes}`).includes(term))
+      .map((e) => ({ ...e, color: colorOf(e.calendar), next: e.start, next_end: e.end }));
+  },
+  event_get: (id) => agendaEvents.find((e) => e.id === id),
+  event_create: (fields) => {
+    const event: AgendaEvent = { ...newEventDefaults(), ...(fields as Partial<EventFields>), id: crypto.randomUUID().slice(0, 12), recurrence_label: '' };
+    if (!event.title.trim()) throw new Error('Dê um título para o evento.');
+    agendaEvents = [...agendaEvents, event];
+    return event;
+  },
+  event_update: (id, changes, scope, occurrence) => {
+    const current = agendaEvents.find((e) => e.id === id)!;
+    if (current.recurrence && scope === 'this') {
+      current.exceptions = [...(current.exceptions ?? []), String(occurrence)];
+      const single: AgendaEvent = { ...current, ...(changes as Partial<EventFields>), id: crypto.randomUUID().slice(0, 12), recurrence: null, exceptions: [], recurrence_label: '' };
+      agendaEvents = [...agendaEvents, single];
+      return single;
+    }
+    const next = { ...current, ...(changes as Partial<EventFields>) };
+    if (current.recurrence && occurrence && (changes as Partial<EventFields>).start) {
+      // "todos" a partir de uma ocorrência: só a hora muda na série
+      next.start = current.start.slice(0, 10) + String((changes as EventFields).start).slice(10);
+      next.end = current.end.slice(0, 10) + String((changes as EventFields).end).slice(10);
+    }
+    agendaEvents = agendaEvents.map((e) => (e.id === id ? next : e));
+    return next;
+  },
+  event_delete: (id, scope, occurrence) => {
+    const current = agendaEvents.find((e) => e.id === id)!;
+    if (current.recurrence && scope === 'this') current.exceptions = [...(current.exceptions ?? []), String(occurrence)];
+    else agendaEvents = agendaEvents.filter((e) => e.id !== id);
+    return current;
+  },
+  event_duplicate: (id) => {
+    const current = agendaEvents.find((e) => e.id === id)!;
+    const copy = { ...current, id: crypto.randomUUID().slice(0, 12), title: `${current.title} (cópia)` };
+    agendaEvents = [...agendaEvents, copy];
+    return copy;
+  },
+  calendars_save: (calendars) => {
+    agendaCalendars = (calendars as AgendaCalendar[]).map((c, index) => ({ ...c, id: c.id || `agenda-${index}`, visible: c.visible !== false }));
+    return { calendars: agendaCalendars, prefs: agendaPrefs };
+  },
+  agenda_prefs: (patch) => {
+    const update = patch as Partial<AgendaPrefs>;
+    agendaPrefs = { ...agendaPrefs, ...update, layers: { ...agendaPrefs.layers, ...(update.layers ?? {}) } };
+    return { calendars: agendaCalendars, prefs: agendaPrefs };
+  },
   memory_graph: () => mockGraph(),
   memory_health: () => mockHealth,
   memory_fix: () => ({ fixed: 0, health: mockHealth }),
@@ -480,3 +533,96 @@ let mockHistory: MemoryHistoryEntry[] = [
   { id: 'h4', at: minutesAgo(60 * 30), source: 'rotina', source_label: 'Rotina', label: 'Rotina: Organizar memória',
     changes: [{ path: 'MEMORIA.md', change: 'alterado', added: 2, removed: 5 }, { path: 'projetos/antigo.md', change: 'apagado', added: 0, removed: 8 }] },
 ];
+
+/* ---- agenda simulada ---- */
+
+let agendaCalendars: AgendaCalendar[] = [
+  { id: 'pessoal', name: 'Pessoal', color: '#7c5cff', visible: true },
+  { id: 'trabalho', name: 'Trabalho', color: '#3b82f6', visible: true },
+  { id: 'saude', name: 'Saúde', color: '#22c55e', visible: true },
+  { id: 'aniversarios', name: 'Aniversários', color: '#ec4899', visible: true },
+];
+let agendaPrefs: AgendaPrefs = {
+  week_start: 0, view: 'month', default_duration: 60, default_alert: 10, work_start: '08:00', work_end: '18:00',
+  layers: { rotinas: true, lembretes: true, tarefas: true, feriados: true, diario: true },
+};
+const dayOffset = (days: number) => {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+};
+const newEventDefaults = (): EventFields => ({ title: '', calendar: 'pessoal', all_day: false, start: `${dayOffset(0)}T09:00`, end: `${dayOffset(0)}T10:00`, location: '', notes: '', alerts: [10], recurrence: null });
+const ev = (id: string, title: string, calendar: string, start: string, end: string, extra: Partial<AgendaEvent> = {}): AgendaEvent => ({
+  ...newEventDefaults(), id, title, calendar, start, end, recurrence_label: '', ...extra,
+});
+let agendaEvents: AgendaEvent[] = [
+  ev('e1', 'Daily do time', 'trabalho', `${dayOffset(-3)}T09:30`, `${dayOffset(-3)}T09:45`, {
+    recurrence: { freq: 'weekly', interval: 1, days: [1, 2, 3, 4, 5] }, recurrence_label: 'Toda semana (dias úteis)', location: 'Teams',
+  }),
+  ev('e2', 'Dentista', 'saude', `${dayOffset(1)}T15:00`, `${dayOffset(1)}T16:00`, { location: 'Clínica Sorriso', notes: 'Levar exames' }),
+  ev('e3', 'Almoço com a Ana', 'pessoal', `${dayOffset(0)}T12:30`, `${dayOffset(0)}T13:30`),
+  ev('e4', 'Planejamento da sprint', 'trabalho', `${dayOffset(0)}T10:00`, `${dayOffset(0)}T11:30`),
+  ev('e5', 'Revisão de código', 'trabalho', `${dayOffset(0)}T11:00`, `${dayOffset(0)}T12:00`),
+  ev('e6', 'Aniversário da Ana', 'aniversarios', dayOffset(4), dayOffset(4), { all_day: true, alerts: [1440], recurrence: { freq: 'yearly', interval: 1 }, recurrence_label: 'Todo ano' }),
+  ev('e7', 'Viagem para BH', 'pessoal', dayOffset(9), dayOffset(12), { all_day: true, alerts: [] }),
+  ev('e8', 'Academia', 'saude', `${dayOffset(-2)}T07:00`, `${dayOffset(-2)}T08:00`, {
+    recurrence: { freq: 'weekly', interval: 1, days: [1, 3, 5] }, recurrence_label: 'Toda semana (seg, qua, sex)',
+  }),
+];
+const colorOf = (calendar: string) => agendaCalendars.find((c) => c.id === calendar)?.color ?? '#7c5cff';
+const addKey = (key: string, days: number) => {
+  const date = new Date(`${key}T12:00:00`);
+  date.setDate(date.getDate() + days);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+};
+
+function mockOccurrences(start: string, end: string): AgendaOccurrence[] {
+  const result: AgendaOccurrence[] = [];
+  for (const event of agendaEvents) {
+    const span = Math.round((new Date(`${event.end.slice(0, 10)}T12:00`).getTime() - new Date(`${event.start.slice(0, 10)}T12:00`).getTime()) / 86400000);
+    for (let day = start; day <= end; day = addKey(day, 1)) {
+      const first = event.start.slice(0, 10);
+      const rule = event.recurrence;
+      let hit = false;
+      if (!rule) hit = day === first;
+      else if (day >= first && !(event.exceptions ?? []).includes(day)) {
+        const date = new Date(`${day}T12:00`);
+        const origin = new Date(`${first}T12:00`);
+        if (rule.freq === 'daily') hit = true;
+        if (rule.freq === 'weekly') hit = (rule.days ?? []).includes(date.getDay() || 7);
+        if (rule.freq === 'monthly') hit = date.getDate() === origin.getDate();
+        if (rule.freq === 'yearly') hit = date.getDate() === origin.getDate() && date.getMonth() === origin.getMonth();
+      }
+      if (!hit && !(day === start && !rule && first < start && addKey(first, span) >= start)) continue;
+      const base = hit ? day : first;
+      result.push({
+        ...event, id: rule ? `${event.id}@${base}` : event.id, event_id: event.id, occurrence: base, color: colorOf(event.calendar), recurring: Boolean(rule),
+        start: base + event.start.slice(10), end: addKey(base, span) + event.end.slice(10),
+      });
+    }
+  }
+  return result.sort((a, b) => a.start.localeCompare(b.start));
+}
+
+function mockItems(start: string, end: string): AgendaItem[] {
+  const items: AgendaItem[] = [];
+  const layers = agendaPrefs.layers;
+  for (let day = start; day <= end; day = addKey(day, 1)) {
+    const weekday = new Date(`${day}T12:00`).getDay();
+    if (layers.rotinas && weekday >= 1 && weekday <= 5) {
+      items.push({ id: `rotina:Bom dia:${day}`, kind: 'rotina', title: 'Bom dia', start: `${day}T08:00`, end: `${day}T08:00`, all_day: false, status: 'ativa', detail: 'Rotina automática', ref: 'Bom dia' });
+    }
+    if (layers.rotinas) {
+      items.push({ id: `rotina:Resumo:${day}`, kind: 'rotina', title: 'Resumo da noite', start: `${day}T22:00`, end: `${day}T22:00`, all_day: false, status: 'ativa', detail: 'Rotina automática', ref: 'Resumo da noite' });
+    }
+    if (layers.lembretes) {
+      items.push({ id: `lembrete:agua:${day}`, kind: 'lembrete', title: 'Beber água', start: `${day}T15:00`, end: `${day}T15:00`, all_day: false, status: 'pending', detail: 'Lembrete · todo dia', ref: 'agua' });
+    }
+    if (layers.feriados && day.slice(5) === '12-25') items.push({ id: `feriado:${day}`, kind: 'feriado', title: 'Natal', start: day, end: day, all_day: true, status: 'feriado', detail: 'Feriado nacional' });
+    if (layers.feriados && day.slice(5) === '12-24') items.push({ id: `feriado:${day}`, kind: 'feriado', title: 'Véspera de Natal', start: day, end: day, all_day: true, status: 'facultativo', detail: 'Ponto facultativo' });
+    if (layers.feriados && day.slice(5) === '01-01') items.push({ id: `feriado:${day}`, kind: 'feriado', title: 'Confraternização Universal', start: day, end: day, all_day: true, status: 'feriado', detail: 'Feriado nacional' });
+    if (layers.tarefas && day === dayOffset(2)) items.push({ id: 'tarefa:t1', kind: 'tarefa', title: 'Entregar relatório', start: day, end: day, all_day: true, status: 'pendente', detail: 'Prazo da tarefa · prioridade alta', ref: 't1' });
+    if (layers.diario && (day === dayOffset(-1) || day === dayOffset(0))) items.push({ id: `diario:${day}`, kind: 'diario', title: 'Diário', start: day, end: day, all_day: true, status: '', detail: 'O que aconteceu neste dia (memória)', ref: `diario/${day}.md` });
+  }
+  return items;
+}

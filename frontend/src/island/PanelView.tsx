@@ -2,6 +2,7 @@ import { ChevronUp, Command, Maximize2, Minimize2, Moon, Pin, PinOff } from 'luc
 
 import { IconButton } from '../components/Button';
 import { Kira } from '../components/Kira';
+import { AgendaMenu } from '../features/agenda/AgendaMenu';
 import { ChatMenu } from '../features/chat/ChatMenu';
 import { useChat } from '../features/chat/ChatProvider';
 import { FilesMenu } from '../features/files/FilesMenu';
@@ -23,6 +24,7 @@ import { MENUS, menuById, type MenuId } from './menus';
 const MENU_COMPONENTS: Record<MenuId, () => JSX.Element> = {
   home: HomeMenu,
   chat: ChatMenu,
+  agenda: AgendaMenu,
   tasks: TasksMenu,
   routines: RoutinesMenu,
   memory: MemoryMenu,

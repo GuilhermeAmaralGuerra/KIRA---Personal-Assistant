@@ -46,7 +46,7 @@ DATA_DIR_OVERRIDDEN = bool(os.environ.get("KIRA_DATA_DIR", "").strip())
 
 def set_data_dir(data_dir: Path) -> None:
     """Define a pasta de dados e todos os caminhos dentro dela."""
-    global DATA_DIR, SETTINGS_FILE, NOTES_FILE, CHAT_FILE, CONVERSATIONS_DIR, REMINDERS_FILE, ACTIONS_LOG_FILE, SCHEDULE_STATE_FILE, TASKS_FILE
+    global DATA_DIR, SETTINGS_FILE, NOTES_FILE, CHAT_FILE, CONVERSATIONS_DIR, REMINDERS_FILE, ACTIONS_LOG_FILE, SCHEDULE_STATE_FILE, TASKS_FILE, AGENDA_FILE
     global MEMORY_DIR, CLAUDE_WORK_DIR, ATTACHMENTS_DIR, BROWSER_PROFILE_DIR, LOGS_DIR, MEMORY_HISTORY_DIR
     DATA_DIR = data_dir
     SETTINGS_FILE = DATA_DIR / "settings.json"
@@ -56,6 +56,8 @@ def set_data_dir(data_dir: Path) -> None:
     REMINDERS_FILE = DATA_DIR / "lembretes.json"
     # Quadro de tarefas (menu Tarefas): colunas e tarefas.
     TASKS_FILE = DATA_DIR / "tarefas.json"
+    # Agenda local (menu Agenda): agendas coloridas, eventos e preferências.
+    AGENDA_FILE = DATA_DIR / "agenda.json"
     # O que os agendamentos já rodaram (rotinas no horário, heartbeat), para não repetir ao reabrir.
     SCHEDULE_STATE_FILE = DATA_DIR / "agendamentos.json"
     ACTIONS_LOG_FILE = DATA_DIR / "acoes.jsonl"

@@ -4,6 +4,14 @@
  */
 import { mockCall } from './mock';
 import type {
+  AgendaCalendar,
+  AgendaData,
+  AgendaEvent,
+  AgendaPrefs,
+  AgendaSearchResult,
+  AgendaState,
+  EventFields,
+  EventScope,
   ActionLogEntry,
   Board,
   BoardColumnDraft,
@@ -156,6 +164,16 @@ export const bridge = {
   memoryDelete: (path: string) => call<null>('memory_delete', path),
   memoryClear: () => call<null>('memory_clear'),
   memoryOpenFolder: () => call<null>('memory_open_folder'),
+  agendaGet: (start: string, end: string) => call<AgendaData>('agenda_get', start, end),
+  agendaSearch: (query: string) => call<AgendaSearchResult[]>('agenda_search', query),
+  eventGet: (id: string) => call<AgendaEvent>('event_get', id),
+  eventCreate: (fields: Partial<EventFields>) => call<AgendaEvent>('event_create', fields),
+  eventUpdate: (id: string, changes: Partial<EventFields>, scope: EventScope = 'all', occurrence: string | null = null) =>
+    call<AgendaEvent>('event_update', id, changes, scope, occurrence),
+  eventDelete: (id: string, scope: EventScope = 'all', occurrence: string | null = null) => call<AgendaEvent>('event_delete', id, scope, occurrence),
+  eventDuplicate: (id: string) => call<AgendaEvent>('event_duplicate', id),
+  calendarsSave: (calendars: Partial<AgendaCalendar>[], moveTo: string | null = null) => call<AgendaState>('calendars_save', calendars, moveTo),
+  agendaPrefs: (patch: Partial<AgendaPrefs>) => call<AgendaState>('agenda_prefs', patch),
   memoryGraph: () => call<MemoryGraph>('memory_graph'),
   memoryHealth: () => call<MemoryHealth>('memory_health'),
   memoryFix: (kind: string) => call<{ fixed: number; health: MemoryHealth }>('memory_fix', kind),

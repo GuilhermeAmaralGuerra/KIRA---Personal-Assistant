@@ -12,6 +12,7 @@ from typing import Any
 
 from app import config
 from app.services import quick_commands
+from app.services.agenda_service import AgendaService
 from app.services.board_service import BoardService
 from app.services.browser_service import BrowserService
 from app.services.chat_service import ChatService
@@ -58,6 +59,8 @@ class Assistant:
     notifications: NotificationService  # avisos também pelo Windows (tela cheia, ilha escondida)
     tray: TrayService  # ícone na bandeja
     board: BoardService  # quadro do menu Tarefas
+    agenda: AgendaService  # agenda local (menu Agenda)
+    agenda_layers: Callable[[str, str], list[dict[str, Any]]]  # rotinas, lembretes, prazos, feriados, diário
     set_hotkey: Callable[[bool], bool]  # liga/desliga o atalho global; devolve se está ativo
     hotkey_active: Callable[[], bool]
 
@@ -357,6 +360,42 @@ class Api:
         return self._handle(self._assistant.board.clear_done)
 
     # ---- menu Rotinas ----------------------------------------------------------------------
+
+    # ---- agenda ------------------------------------------------------------------------------
+
+    def agenda_get(self, start: str, end: str) -> dict[str, Any]:
+        """Tudo do período visível: agendas, preferências, ocorrências dos eventos e as outras camadas."""
+        def load() -> dict[str, Any]:
+            agenda = self._assistant.agenda
+            return {**agenda.state(), "events": agenda.occurrences(start, end), "items": self._assistant.agenda_layers(start, end)}
+
+        return self._handle(load)
+
+    def agenda_search(self, query: str) -> dict[str, Any]:
+        return self._handle(lambda: self._assistant.agenda.search(query if isinstance(query, str) else ""))
+
+    def event_get(self, event_id: str) -> dict[str, Any]:
+        return self._handle(lambda: self._assistant.agenda.get_event(str(event_id)))
+
+    def event_create(self, fields: dict[str, Any]) -> dict[str, Any]:
+        return self._handle(lambda: self._assistant.agenda.create_event(fields if isinstance(fields, dict) else {}))
+
+    def event_update(self, event_id: str, changes: dict[str, Any], scope: str = "all", occurrence: str | None = None) -> dict[str, Any]:
+        return self._handle(
+            lambda: self._assistant.agenda.update_event(str(event_id), changes if isinstance(changes, dict) else {}, str(scope or "all"), occurrence)
+        )
+
+    def event_delete(self, event_id: str, scope: str = "all", occurrence: str | None = None) -> dict[str, Any]:
+        return self._handle(lambda: self._assistant.agenda.delete_event(str(event_id), str(scope or "all"), occurrence))
+
+    def event_duplicate(self, event_id: str) -> dict[str, Any]:
+        return self._handle(lambda: self._assistant.agenda.duplicate_event(str(event_id)))
+
+    def calendars_save(self, calendars: list[dict[str, Any]], move_to: str | None = None) -> dict[str, Any]:
+        return self._handle(lambda: self._assistant.agenda.save_calendars(calendars, move_to if isinstance(move_to, str) else None))
+
+    def agenda_prefs(self, patch: dict[str, Any]) -> dict[str, Any]:
+        return self._handle(lambda: self._assistant.agenda.save_prefs(patch))
 
     def routines_full(self) -> dict[str, Any]:
         """Rotinas completas (nome, frases, passos, horário) + próxima vez + histórico do agendador."""
