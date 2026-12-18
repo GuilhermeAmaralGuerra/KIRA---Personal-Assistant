@@ -72,7 +72,11 @@ MAX_FILE_BYTES = 64 * 1024
 MAX_FILES_LISTED = 500
 INDEX_PROMPT_LIMIT = 6000
 PREVIEW_LENGTH = 140
-MAX_ROUTINES = 12
+MAX_ROUTINES = 30
+MAX_ROUTINE_NAME = 60
+MAX_TRIGGERS = 10
+MAX_STEPS = 30
+MAX_STEP_LENGTH = 300
 _CLOCK_TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 # Busca na memória.
 MIN_SEARCH_LENGTH = 2
@@ -174,6 +178,61 @@ class MemoryService:
             routine["agenda"] = clean
         self._write_routines(data)
         return self.routines()
+
+    def routines_full(self) -> list[dict[str, Any]]:
+        """Rotinas completas (nome, gatilhos, passos, agenda), para o menu Rotinas."""
+        items = (self._read_routines() or {}).get("rotinas")
+        result = []
+        for routine in items if isinstance(items, list) else []:
+            if not isinstance(routine, dict) or not isinstance(routine.get("nome"), str) or not routine["nome"].strip():
+                continue
+            result.append({
+                "nome": routine["nome"].strip()[:MAX_ROUTINE_NAME],
+                "gatilhos": [str(g) for g in routine.get("gatilhos") or [] if isinstance(g, str)][:MAX_TRIGGERS],
+                "passos": [str(p) for p in routine.get("passos") or [] if isinstance(p, str)][:MAX_STEPS],
+                "agenda": normalize_agenda(routine.get("agenda")),
+            })
+        return result[:MAX_ROUTINES]
+
+    def save_routine(self, original: str | None, routine: dict[str, Any]) -> list[dict[str, Any]]:
+        """Cria (original vazio) ou altera uma rotina. Campos que a tela não conhece (ex.: observações) ficam."""
+        data = self._read_routines()
+        if data is None:
+            raise ValueError("O arquivo dados/rotinas.json está com erro. Corrija no menu Memória.")
+        clean = validate_routine(routine)
+        items = data.setdefault("rotinas", [])
+        if not isinstance(items, list):
+            raise ValueError("O arquivo dados/rotinas.json está com erro. Corrija no menu Memória.")
+        original = (original or "").strip()
+        current = next((r for r in items if isinstance(r, dict) and str(r.get("nome", "")).strip() == original), None) if original else None
+        if original and current is None:
+            raise ValueError("Rotina não encontrada (foi apagada ou renomeada?).")
+        clash = next((r for r in items if isinstance(r, dict) and str(r.get("nome", "")).strip().lower() == clean["nome"].lower()), None)
+        if clash is not None and clash is not current:
+            raise ValueError(f"Já existe uma rotina chamada \"{clean['nome']}\".")
+        if current is None:
+            if len(items) >= MAX_ROUTINES:
+                raise ValueError(f"No máximo {MAX_ROUTINES} rotinas.")
+            items.append({})
+            current = items[-1]
+        current.update(nome=clean["nome"], gatilhos=clean["gatilhos"], passos=clean["passos"])
+        if clean["agenda"] is None:
+            current.pop("agenda", None)
+        else:
+            current["agenda"] = clean["agenda"]
+        self._write_routines(data)
+        return self.routines_full()
+
+    def delete_routine(self, name: str) -> list[dict[str, Any]]:
+        data = self._read_routines()
+        if data is None or not isinstance(data.get("rotinas"), list):
+            raise ValueError("O arquivo dados/rotinas.json está com erro. Corrija no menu Memória.")
+        before = len(data["rotinas"])
+        data["rotinas"] = [r for r in data["rotinas"] if not (isinstance(r, dict) and str(r.get("nome", "")).strip() == (name or "").strip())]
+        if len(data["rotinas"]) == before:
+            raise ValueError("Rotina não encontrada.")
+        self._write_routines(data)
+        return self.routines_full()
 
     def add_routine_if_missing(self, routine: dict[str, Any]) -> bool:
         """Acrescenta uma rotina padrão nova (ex.: Resumo da noite) para quem já tinha o arquivo."""
@@ -390,6 +449,37 @@ class MemoryService:
                 info["valid"] = False
         info["preview"] = _preview(text)
         return info
+
+
+def validate_routine(routine: Any) -> dict[str, Any]:
+    """Rotina vinda da tela: nome, frases que ativam, passos (ao menos um) e horário opcional."""
+    if not isinstance(routine, dict):
+        raise ValueError("Rotina inválida.")
+    name = str(routine.get("nome") or "").strip()
+    if not name:
+        raise ValueError("Dê um nome para a rotina.")
+    if len(name) > MAX_ROUTINE_NAME:
+        raise ValueError(f"O nome pode ter no máximo {MAX_ROUTINE_NAME} caracteres.")
+
+    def texts(key: str, limit: int, size: int) -> list[str]:
+        raw = routine.get(key) or []
+        if not isinstance(raw, list):
+            raise ValueError("Formato inválido.")
+        items = [str(item).strip() for item in raw if isinstance(item, str) and str(item).strip()]
+        if len(items) > limit:
+            raise ValueError(f"No máximo {limit} itens.")
+        if any(len(item) > size for item in items):
+            raise ValueError(f"Cada item pode ter no máximo {size} caracteres.")
+        return list(dict.fromkeys(items))
+
+    steps = texts("passos", MAX_STEPS, MAX_STEP_LENGTH)
+    if not steps:
+        raise ValueError("A rotina precisa de pelo menos um passo.")
+    agenda = routine.get("agenda")
+    clean_agenda = normalize_agenda(agenda) if agenda else None
+    if agenda and clean_agenda is None:
+        raise ValueError("Horário inválido: use HH:MM e pelo menos um dia da semana.")
+    return {"nome": name, "gatilhos": texts("gatilhos", MAX_TRIGGERS, 80), "passos": steps, "agenda": clean_agenda}
 
 
 def normalize_agenda(agenda: Any) -> dict[str, Any] | None:

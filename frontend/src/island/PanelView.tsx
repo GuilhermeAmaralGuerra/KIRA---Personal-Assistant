@@ -11,6 +11,7 @@ import { MiniPlayer } from '../features/music/MiniPlayer';
 import { MusicMenu } from '../features/music/MusicMenu';
 import { NotesMenu } from '../features/notes/NotesMenu';
 import { ProfileMenu } from '../features/profile/ProfileMenu';
+import { RoutinesMenu } from '../features/routines/RoutinesMenu';
 import { SettingsMenu } from '../features/settings/SettingsMenu';
 import { SystemMenu } from '../features/system/SystemMenu';
 import { useSettings } from '../state/SettingsProvider';
@@ -21,6 +22,7 @@ import { MENUS, menuById, type MenuId } from './menus';
 const MENU_COMPONENTS: Record<MenuId, () => JSX.Element> = {
   home: HomeMenu,
   chat: ChatMenu,
+  routines: RoutinesMenu,
   memory: MemoryMenu,
   music: MusicMenu,
   files: FilesMenu,

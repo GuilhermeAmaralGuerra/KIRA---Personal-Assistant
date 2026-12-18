@@ -407,6 +407,33 @@ export interface Routine {
   proxima?: string | null;
 }
 
+/** Rotina completa (menu Rotinas): o que fica em dados/rotinas.json. */
+export interface RoutineFull {
+  nome: string;
+  /** Frases que ativam no chat ("bom dia"). */
+  gatilhos: string[];
+  /** Passos em português, que a KIRA executa com as ferramentas. */
+  passos: string[];
+  agenda: RoutineAgenda | null;
+  proxima?: string | null;
+}
+
+/** Uma vez em que o agendador cuidou de uma rotina. */
+export interface ScheduleRun {
+  nome: string;
+  /** Horário marcado (ISO). */
+  horario: string;
+  /** Quando o agendador cuidou dela (ISO). */
+  em: string;
+  status: 'rodou' | 'atrasada' | 'perdida' | 'memoria_desligada' | 'sem_claude';
+}
+
+export interface RoutinesState {
+  routines: RoutineFull[];
+  history: ScheduleRun[];
+  heartbeat_at: string | null;
+}
+
 /* ---- Memória da KIRA -------------------------------------------------------------------- */
 
 export interface MemoryFile {

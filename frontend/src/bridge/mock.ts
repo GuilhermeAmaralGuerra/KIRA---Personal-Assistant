@@ -3,7 +3,8 @@ import type { BridgeResponse } from './api';
 import { normalize } from '../island/normalize';
 import { emitLocal } from './events';
 import type {
-  ChatMessage, ChatState, MemoryFileContent, Note, Reminder, ReminderRepeat, Routine, RoutineAgenda, Settings, SettingsPatch,
+  ChatMessage, ChatState, MemoryFileContent, Note, Reminder, ReminderRepeat, Routine, RoutineAgenda, RoutineFull, RoutinesState, Settings,
+  SettingsPatch,
 } from './types';
 
 let settings: Settings = {
@@ -20,6 +21,19 @@ let settings: Settings = {
   },
 };
 let notes: Note[] = [];
+const routineDetails: Record<string, { gatilhos: string[]; passos: string[] }> = {
+  'Bom dia': { gatilhos: ['bom dia', 'começar o dia'], passos: ['Dizer bom dia e a data de hoje', 'Pesquisar a previsão do tempo', 'Listar os lembretes de hoje', 'Perguntar se quer ouvir música'] },
+  'Modo foco': { gatilhos: ['modo foco'], passos: ['Abrir o não perturbe', 'Criar um timer de 50 minutos', 'Tocar música calma'] },
+  'Resumo da noite': { gatilhos: ['resumo do dia'], passos: ['Resumir o dia', 'Listar os lembretes de amanhã', 'Escrever no diário'] },
+};
+const routinesState = (): RoutinesState => ({
+  routines: routines.map((r) => ({ nome: r.nome, agenda: r.agenda, proxima: null, ...(routineDetails[r.nome] ?? { gatilhos: [], passos: [] }) })),
+  history: [
+    { nome: 'Resumo da noite', horario: '2026-12-17T22:00', em: '2026-12-17T22:00:12', status: 'rodou' },
+    { nome: 'Bom dia', horario: '2026-12-17T08:00', em: '2026-12-17T11:20:00', status: 'perdida' },
+  ],
+  heartbeat_at: null,
+});
 let routines: Routine[] = [
   { nome: 'Bom dia', passos: 4, agenda: null },
   { nome: 'Modo foco', passos: 3, agenda: null },
@@ -36,6 +50,7 @@ let reminders: Reminder[] = new URLSearchParams(window.location.search).has('ale
 const memoryFiles: Record<string, string> = {
   'MEMORIA.md': '# Memória da KIRA\n\n## Arquivos\n- [perfil.md](perfil.md) — quem é o usuário\n\n## Fatos rápidos\n(nada ainda)\n',
   'perfil.md': '# Perfil\n\n(nada ainda)\n',
+  'dados/heartbeat.md': '# Checklist do heartbeat\n\n- Algum lembrete importante nas próximas 2 horas?\n',
   'dados/rotinas.json': '{\n  "rotinas": [{ "nome": "Bom dia", "passos": [] }, { "nome": "Modo foco", "passos": [] }]\n}\n',
 };
 
@@ -172,6 +187,18 @@ const handlers: Record<string, (...args: unknown[]) => unknown> = {
   reminder_dismiss: (id) => (reminders = reminders.map((r) => (r.id === id ? { ...r, status: 'done' } : r))).find((r) => r.id === id),
   reminder_snooze: (id) => reminders.find((r) => r.id === id),
   routines: () => routines,
+  routines_full: () => routinesState(),
+  routine_save: (original, routine) => {
+    const value = routine as RoutineFull;
+    const entry = { nome: value.nome, passos: value.passos.length, agenda: value.agenda };
+    routineDetails[value.nome] = { gatilhos: value.gatilhos, passos: value.passos };
+    routines = original ? routines.map((r) => (r.nome === original ? entry : r)) : [...routines, entry];
+    return routinesState();
+  },
+  routine_delete: (name) => {
+    routines = routines.filter((r) => r.nome !== name);
+    return routinesState();
+  },
   routine_schedule: (name, agenda) => {
     routines = routines.map((r) => (r.nome === name ? { ...r, agenda: (agenda as RoutineAgenda | null) ?? null } : r));
     return routines;

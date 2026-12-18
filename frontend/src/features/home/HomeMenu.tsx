@@ -105,9 +105,9 @@ export function HomeMenu() {
           )}
         </HomeCard>
 
-        <HomeCard icon={Play} title="Rotinas" target="memory" onOpen={openMenu}>
+        <HomeCard icon={Play} title="Rotinas" target="routines" onOpen={openMenu}>
           {routines.length === 0 ? (
-            <p className="muted">Crie rotinas em Memória → dados/rotinas.json (ou peça para a KIRA).</p>
+            <p className="muted">Crie rotinas no menu Rotinas (ou peça para a KIRA).</p>
           ) : (
             <div className="chips">
               {routines.map((routine) => (

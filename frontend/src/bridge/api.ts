@@ -17,6 +17,8 @@ import type {
   ReminderRepeat,
   Routine,
   RoutineAgenda,
+  RoutineFull,
+  RoutinesState,
   ToolInfo,
   DirectoryListing,
   DisplayOptions,
@@ -116,6 +118,10 @@ export const bridge = {
   routines: () => call<Routine[]>('routines'),
   /** Liga/muda (agenda) ou tira (null) o horário de uma rotina. */
   routineSchedule: (name: string, agenda: RoutineAgenda | null) => call<Routine[]>('routine_schedule', name, agenda),
+  routinesFull: () => call<RoutinesState>('routines_full'),
+  /** Cria (original = null) ou altera uma rotina. */
+  routineSave: (original: string | null, routine: Omit<RoutineFull, 'proxima'>) => call<RoutinesState>('routine_save', original, routine),
+  routineDelete: (name: string) => call<RoutinesState>('routine_delete', name),
   browserStatus: () => call<BrowserStatus>('browser_status'),
   browserClose: () => call<null>('browser_close'),
   browserClear: () => call<Settings>('browser_clear'),
