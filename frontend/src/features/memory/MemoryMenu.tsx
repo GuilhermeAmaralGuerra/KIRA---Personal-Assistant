@@ -1,6 +1,7 @@
 /**
  * Memória da KIRA: o que ela sabe sobre o usuário, em arquivos .md e .json.
- * O usuário vê, edita, cria e apaga tudo aqui, e pode desligar a memória.
+ * O usuário vê, edita, cria e apaga tudo aqui, e pode desligar a memória. Abas: Arquivos, Mapa (o
+ * "cérebro"), Histórico (o que mudou, com restaurar) e Visão geral (saúde e memória de longo prazo).
  */
 import { Brain, Braces, Eraser, FilePlus, FileText, FolderOpen, Save, Search, Trash2, TriangleAlert, Undo2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
@@ -8,14 +9,25 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNo
 import { bridge, errorMessage } from '../../bridge/api';
 import type { MemoryFile, MemoryFileContent, MemorySearch, MemorySummary } from '../../bridge/types';
 import { Button, IconButton } from '../../components/Button';
-import { Toggle } from '../../components/controls';
+import { Segmented, Toggle } from '../../components/controls';
 import { EmptyState, MenuHeader } from '../../components/layout';
 import { useNotify } from '../../state/NotifyProvider';
 import { useSettings } from '../../state/SettingsProvider';
 import { cn } from '../../utils/cn';
 import { formatBytes, formatDateTime } from '../../utils/format';
 import { useChat } from '../chat/ChatProvider';
+import { MemoryHistoryPanel } from './MemoryHistory';
+import { MemoryMap } from './MemoryMap';
+import { MemoryOverview } from './MemoryOverview';
 import { MemoryPrivacyNotice } from './MemoryPrivacyNotice';
+
+type Tab = 'files' | 'map' | 'history' | 'overview';
+const TABS: { value: Tab; label: string }[] = [
+  { value: 'files', label: 'Arquivos' },
+  { value: 'map', label: 'Mapa' },
+  { value: 'history', label: 'Histórico' },
+  { value: 'overview', label: 'Visão geral' },
+];
 
 const INDEX_FILE = 'MEMORIA.md';
 const MIN_SEARCH = 2;
@@ -33,6 +45,10 @@ export function MemoryMenu() {
   const [newPath, setNewPath] = useState('projetos/');
   const [confirm, setConfirm] = useState<'delete' | 'clear' | null>(null);
   const [saving, setSaving] = useState(false);
+  const [tab, setTab] = useState<Tab>('files');
+  // Sobe quando algo muda a memória por esta tela (salvar, restaurar, arrumar): as abas recarregam.
+  const [localVersion, setLocalVersion] = useState(0);
+  const version = memoryVersion + localVersion;
 
   const dirty = file !== null && draft !== file.content;
   const enabled = settings.ai.memory_enabled;
@@ -78,6 +94,19 @@ export function MemoryMenu() {
     void loadFile(path);
   };
 
+  /** Mapa, Histórico e Visão geral abrem um arquivo na aba Arquivos. */
+  const openPath = (path: string) => {
+    setTab('files');
+    select(path);
+  };
+
+  /** A memória mudou por outra aba (restaurar, arrumar): recarrega a lista e o arquivo aberto. */
+  const changedElsewhere = () => {
+    setLocalVersion((value) => value + 1);
+    void loadSummary();
+    if (!dirty) void loadFile(selected);
+  };
+
   const save = async () => {
     if (!file) return;
     setSaving(true);
@@ -86,6 +115,7 @@ export function MemoryMenu() {
       setFile(saved);
       setDraft(saved.content);
       notify.info('Memória salva.');
+      setLocalVersion((value) => value + 1);
       void loadSummary();
     } catch (error) {
       notify.error(errorMessage(error));
@@ -188,6 +218,15 @@ export function MemoryMenu() {
         </p>
       )}
 
+      <div className="music__tabs">
+        <Segmented label="Seção da memória" value={tab} options={TABS} onChange={setTab} />
+      </div>
+
+      {tab === 'map' && <MemoryMap version={version} onOpen={openPath} />}
+      {tab === 'history' && <MemoryHistoryPanel version={version} onOpen={openPath} onChanged={changedElsewhere} />}
+      {tab === 'overview' && <MemoryOverview version={version} onOpen={openPath} onChanged={changedElsewhere} />}
+
+      {tab === 'files' && (
       <div className={cn('memory__body card', searching && 'memory__body--searching')}>
         <nav className="memory__files" aria-label="Arquivos da memória">
           <div className="memory__search">
@@ -288,7 +327,7 @@ export function MemoryMenu() {
               <footer className="memory__editor-footer">
                 {confirm === 'delete' ? (
                   <div className="inline-confirm">
-                    <span className="hint">Apagar {file.name}?</span>
+                    <span className="hint">Apagar {file.name}? (Fica no Histórico.)</span>
                     <Button onClick={() => setConfirm(null)}>Cancelar</Button>
                     <Button variant="danger" onClick={() => void remove()}>
                       Apagar
@@ -296,7 +335,7 @@ export function MemoryMenu() {
                   </div>
                 ) : confirm === 'clear' ? (
                   <div className="inline-confirm">
-                    <span className="hint">Apagar TODA a memória?</span>
+                    <span className="hint">Apagar TODA a memória? (Dá para desfazer pelo Histórico.)</span>
                     <Button onClick={() => setConfirm(null)}>Cancelar</Button>
                     <Button variant="danger" onClick={() => void clearAll()}>
                       Apagar tudo
@@ -323,6 +362,7 @@ export function MemoryMenu() {
           )}
         </section>
       </div>
+      )}
     </div>
   );
 }

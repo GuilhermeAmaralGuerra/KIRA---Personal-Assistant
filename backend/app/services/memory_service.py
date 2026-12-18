@@ -29,6 +29,21 @@ NIGHT_SUMMARY_ROUTINE = {
     ],
 }
 
+# Faxina semanal da memória (domingo à noite): a memória não incha nem fica desatualizada.
+ORGANIZE_ROUTINE = {
+    "nome": "Organizar memória",
+    "gatilhos": ["organizar memória", "organiza sua memória", "arrumar memória"],
+    "agenda": {"hora": "20:00", "dias": [7], "ativa": True},
+    "passos": [
+        "Ler o MEMORIA.md e listar os arquivos da memória (Glob)",
+        "Juntar informações duplicadas ou espalhadas no arquivo certo (ex.: a mesma pessoa em dois lugares)",
+        "Corrigir ou apagar o que ficou desatualizado (datas que já passaram, planos cancelados), sem apagar o que ainda pode ser útil",
+        "Resumir diários com mais de 60 dias num arquivo por mês (diario/resumo-AAAA-MM.md) e apagar os diários diários já resumidos",
+        "Deixar o MEMORIA.md curto: uma linha por arquivo, fatos rápidos só os essenciais, todos os arquivos citados",
+        "Responder com 2 a 4 linhas dizendo o que foi organizado",
+    ],
+}
+
 ROUTINES_TEMPLATE = {
     "_formato": (
         "Lista de rotinas: {nome, gatilhos[] (frases que ativam), passos[] (em português, a KIRA executa com as ferramentas), "
@@ -55,6 +70,7 @@ ROUTINES_TEMPLATE = {
             ],
         },
         NIGHT_SUMMARY_ROUTINE,
+        ORGANIZE_ROUTINE,
     ],
 }
 

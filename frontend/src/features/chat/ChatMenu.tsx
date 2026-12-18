@@ -322,7 +322,10 @@ function MessageBubble({ message, onOpenMemory }: { message: ChatMessage; onOpen
             ))}
           {message.memory_changed && (
             <button type="button" className="bubble-meta__item bubble-meta__item--memory" onClick={onOpenMemory}>
-              <Save size={11} aria-hidden /> Memória atualizada
+              <Save size={11} aria-hidden />{' '}
+              {message.memory_files?.length
+                ? `Anotado em ${message.memory_files.slice(0, 2).join(', ')}${message.memory_files.length > 2 ? ` +${message.memory_files.length - 2}` : ''}`
+                : 'Memória atualizada'}
             </button>
           )}
         </div>

@@ -4,7 +4,7 @@ import { normalize } from '../island/normalize';
 import { emitLocal } from './events';
 import type {
   Board, BoardColumnDraft, BoardTask,
-  ChatMessage, ChatState, MemoryFileContent, Note, Reminder, ReminderRepeat, Routine, RoutineAgenda, RoutineFull, RoutinesState, Settings,
+  ChatMessage, ChatState, MemoryFileContent, MemoryGraph, MemoryHealth, MemoryHistoryEntry, Note, Reminder, ReminderRepeat, Routine, RoutineAgenda, RoutineFull, RoutinesState, Settings,
   SettingsPatch,
 } from './types';
 
@@ -13,6 +13,7 @@ let settings: Settings = {
   assistant: { auto_collapse: true, collapse_delay_ms: 1200, always_on_top: true, start_with_windows: false, global_hotkey: true, display: '' },
   sleep: { idle_enabled: true, idle_minutes: 15, schedule_enabled: false, start: '23:00', end: '07:00', wake_on_hover: false },
   schedule: { enabled: true, catchup_hours: 2, heartbeat_enabled: false, heartbeat_minutes: 60 },
+  memory: { auto_review: true, review_idle_minutes: 20 },
   notifications: { windows: 'auto', tray: true },
   music: { folder: 'C:\\Users\\voce\\Music', volume: 0.7, shuffle: false, repeat: 'off' },
   ai: {
@@ -69,8 +70,14 @@ let reminders: Reminder[] = new URLSearchParams(window.location.search).has('ale
   ? [{ id: 'demo', text: 'Reunião com o time de suporte', kind: 'lembrete', due: nowIso(), created_at: nowIso(), status: 'fired' }]
   : [];
 const memoryFiles: Record<string, string> = {
-  'MEMORIA.md': '# Memória da KIRA\n\n## Arquivos\n- [perfil.md](perfil.md) — quem é o usuário\n\n## Fatos rápidos\n(nada ainda)\n',
-  'perfil.md': '# Perfil\n\n(nada ainda)\n',
+  'MEMORIA.md':
+    '# Memória da KIRA\n\n## Arquivos\n- [perfil.md](perfil.md) — quem é o usuário\n- [pessoas.md](pessoas.md) — pessoas importantes\n- [projetos/viagem-japao.md](projetos/viagem-japao.md) — viagem\n\n## Fatos rápidos\n- Prefere respostas curtas\n',
+  'perfil.md': '# Perfil\n\nDesenvolvedor, mora em Belo Horizonte. Gosta de café.\n',
+  'pessoas.md': '# Pessoas\n\n## Ana\nIrmã, faz aniversário em 2027-03-14.\n\n## Marcos\nGerente no trabalho.\n',
+  'projetos/viagem-japao.md': '# Viagem ao Japão\n\nIr com a Ana em abril. Orçamento definido com o Marcos fora do trabalho.\n',
+  'projetos/kira.md': '# KIRA\n\nAssistente pessoal em desenvolvimento.\n',
+  'diario/2026-12-17.md': 'Conversamos sobre a viagem japao e o projeto kira.\n',
+  'diario/2026-12-18.md': 'Ana ligou. Revisamos a memória.\n',
   'dados/heartbeat.md': '# Checklist do heartbeat\n\n- Algum lembrete importante nas próximas 2 horas?\n',
   'dados/rotinas.json': '{\n  "rotinas": [{ "nome": "Bom dia", "passos": [] }, { "nome": "Modo foco", "passos": [] }]\n}\n',
 };
@@ -330,6 +337,27 @@ const handlers: Record<string, (...args: unknown[]) => unknown> = {
     delete memoryFiles[String(path)];
     return null;
   },
+  memory_graph: () => mockGraph(),
+  memory_health: () => mockHealth,
+  memory_fix: () => ({ fixed: 0, health: mockHealth }),
+  memory_history: () => mockHistory,
+  memory_diff: (_id, path) => ({
+    path,
+    change: 'alterado',
+    can_restore: true,
+    lines: [
+      { kind: 'same', text: '# Pessoas' },
+      { kind: 'gap', text: '3 linhas iguais' },
+      { kind: 'del', text: 'Irmã.' },
+      { kind: 'add', text: 'Irmã, faz aniversário em 2027-03-14.' },
+      { kind: 'same', text: '' },
+    ],
+  }),
+  memory_restore: () => null,
+  memory_history_clear: () => {
+    mockHistory = [];
+    return null;
+  },
   reset_settings: () => settings,
   list_notes: () => notes,
   create_note: (text) => {
@@ -403,3 +431,52 @@ export async function mockCall(method: string, args: unknown[]): Promise<BridgeR
     return { ok: false, error: error instanceof Error ? error.message : 'Erro simulado.' };
   }
 }
+
+/* ---- memória: mapa, histórico e visão geral simulados ---- */
+
+function mockGraph(): MemoryGraph {
+  const nodes: MemoryGraph['nodes'] = [];
+  const edges: MemoryGraph['edges'] = [];
+  const group = (path: string) => (path === 'MEMORIA.md' ? 'indice' : path.includes('/') ? path.split('/')[0] : 'raiz');
+  for (const [path, content] of Object.entries(memoryFiles)) {
+    nodes.push({ id: path, kind: 'file', label: path.split('/').pop()!.replace(/\.(md|json)$/, ''), path, group: group(path), size: content.length, degree: 0 });
+    for (const match of content.matchAll(/^## (.+)$/gm)) {
+      if (['Arquivos', 'Fatos rápidos'].includes(match[1])) continue; // títulos genéricos (como no Python)
+      const id = `${path}#${match[1].toLowerCase()}`;
+      nodes.push({ id, kind: 'topic', label: match[1], path, group: group(path), size: 0, degree: 0 });
+      edges.push({ source: path, target: id, kind: 'contem' });
+    }
+    for (const match of content.matchAll(/\]\(([^)]+)\)/g)) if (memoryFiles[match[1]]) edges.push({ source: path, target: match[1], kind: 'link' });
+  }
+  for (const topic of nodes.filter((n) => n.kind === 'topic')) {
+    for (const [path, content] of Object.entries(memoryFiles)) {
+      if (path !== topic.path && normalize(content).includes(normalize(topic.label))) edges.push({ source: path, target: topic.id, kind: 'mencao' });
+    }
+  }
+  for (const node of nodes) node.degree = edges.filter((e) => e.source === node.id || e.target === node.id).length;
+  return { nodes, edges, truncated: false };
+}
+
+const mockHealth: MemoryHealth = {
+  score: 88,
+  stats: {
+    files: 9, words: 140, topics: 4, folders: { indice: 1, raiz: 3, projetos: 2, diario: 2, dados: 2 },
+    index_chars: 260, index_limit: 6000, diary_days: 2, first_diary: '2026-12-17', last_diary: '2026-12-18',
+  },
+  issues: [
+    { kind: 'not_indexed', severity: 'warn', message: 'Arquivos fora do índice: a KIRA pode não lembrar que eles existem.', paths: ['projetos/kira.md'], fix: 'index_missing' },
+    { kind: 'empty', severity: 'info', message: 'Arquivos ainda vazios (normal no começo; a KIRA preenche conforme conversa).', paths: ['preferencias.md'], fix: null },
+  ],
+};
+
+const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60000).toISOString();
+let mockHistory: MemoryHistoryEntry[] = [
+  { id: 'h1', at: minutesAgo(12), source: 'revisao', source_label: 'Revisão automática', label: 'Revisão da memória',
+    changes: [{ path: 'pessoas.md', change: 'alterado', added: 1, removed: 1 }, { path: 'diario/2026-12-18.md', change: 'criado', added: 1, removed: 0 }] },
+  { id: 'h2', at: minutesAgo(50), source: 'conversa', source_label: 'Conversa', label: 'minha irmã Ana faz aniversário em março',
+    changes: [{ path: 'pessoas.md', change: 'alterado', added: 2, removed: 0 }] },
+  { id: 'h3', at: minutesAgo(60 * 26), source: 'voce', source_label: 'Você', label: 'Editou perfil.md',
+    changes: [{ path: 'perfil.md', change: 'alterado', added: 1, removed: 1 }] },
+  { id: 'h4', at: minutesAgo(60 * 30), source: 'rotina', source_label: 'Rotina', label: 'Rotina: Organizar memória',
+    changes: [{ path: 'MEMORIA.md', change: 'alterado', added: 2, removed: 5 }, { path: 'projetos/antigo.md', change: 'apagado', added: 0, removed: 8 }] },
+];

@@ -20,7 +20,7 @@ from datetime import datetime, time, timedelta
 from typing import Any
 
 from app.services.chat_service import AutoTurn
-from app.services.memory_service import HEARTBEAT_FILE, NIGHT_SUMMARY_ROUTINE, MemoryService
+from app.services.memory_service import HEARTBEAT_FILE, NIGHT_SUMMARY_ROUTINE, ORGANIZE_ROUTINE, MemoryService
 from app.services.settings_service import SettingsService
 from app.utils.json_store import JsonStore
 
@@ -34,6 +34,10 @@ MAX_HISTORY = 40
 
 Runner = Callable[[AutoTurn, bool], bool]  # (rodada, esperar na fila) -> vai rodar?
 DayContext = Callable[[], str]
+Reviewer = Callable[[int], bool]  # (minutos parada) -> começou a revisão da memória?
+
+# Rotinas padrão que chegam também para quem já tinha o arquivo (uma vez cada; se apagar, não voltam).
+DEFAULT_ROUTINES = (("resumo_noite", NIGHT_SUMMARY_ROUTINE), ("organizar_memoria", ORGANIZE_ROUTINE))
 
 
 class SchedulerService:
@@ -45,7 +49,9 @@ class SchedulerService:
         run: Runner,
         day_context: DayContext = lambda: "",
         clock: Callable[[], datetime] = lambda: datetime.now().astimezone(),
+        review: Reviewer | None = None,
     ) -> None:
+        self._review = review
         self._memory = memory
         self._settings = settings
         self._store = store
@@ -65,19 +71,23 @@ class SchedulerService:
     # ---- rotinas padrão novas ----------------------------------------------------------------
 
     def add_default_routines(self) -> None:
-        """Quem já usava a KIRA ganha o "Resumo da noite" uma vez (se apagar, ele não volta)."""
+        """Quem já usava a KIRA ganha as rotinas padrão novas uma vez (se apagar, elas não voltam)."""
         with self._lock:
             state = self._state()
-            if state["defaults"].get("resumo_noite"):
-                return
-            try:
-                if self._memory.add_routine_if_missing(NIGHT_SUMMARY_ROUTINE):
-                    logger.info("Rotina padrão adicionada: %s", NIGHT_SUMMARY_ROUTINE["nome"])
-            except OSError:
-                logger.exception("Não consegui adicionar a rotina padrão")
-                return
-            state["defaults"]["resumo_noite"] = True
-            self._store.write(state)
+            changed = False
+            for flag, routine in DEFAULT_ROUTINES:
+                if state["defaults"].get(flag):
+                    continue
+                try:
+                    if self._memory.add_routine_if_missing(routine):
+                        logger.info("Rotina padrão adicionada: %s", routine["nome"])
+                except OSError:
+                    logger.exception("Não consegui adicionar a rotina padrão")
+                    continue
+                state["defaults"][flag] = True
+                changed = True
+            if changed:
+                self._store.write(state)
 
     # ---- a cada volta --------------------------------------------------------------------------
 
@@ -99,6 +109,10 @@ class SchedulerService:
                 changed = changed or state.get("heartbeat_at") != before
             if changed:
                 self._store.write(state)
+        # Revisão da memória: a conversa ficou parada, a KIRA relê e guarda o que for duradouro.
+        memory_settings = settings["memory"]
+        if self._review and memory_on and memory_settings["auto_review"] and self._review(memory_settings["review_idle_minutes"]):
+            started.append("revisao")
         return started
 
     def next_runs(self) -> dict[str, str | None]:

@@ -47,6 +47,12 @@ export interface Settings {
     heartbeat_enabled: boolean;
     heartbeat_minutes: number;
   };
+  /** Memória de longo prazo. */
+  memory: {
+    /** Conversa parada há `review_idle_minutes`: a KIRA relê e guarda o que for duradouro. */
+    auto_review: boolean;
+    review_idle_minutes: number;
+  };
   notifications: {
     /** Notificação do Windows além da pílula: "auto" = com tela cheia ou a ilha escondida. */
     windows: 'auto' | 'always' | 'never';
@@ -301,9 +307,11 @@ export interface ChatMessage {
   actions?: ChatAction[];
   attachments?: { name: string; path: string }[];
   memory_changed?: boolean;
+  /** Arquivos da memória que esta resposta mudou. */
+  memory_files?: string[];
   current_activity?: string | null;
   /** Rodada que a KIRA começou sozinha: rotina no horário ou verificação periódica. */
-  origin?: 'schedule' | 'heartbeat';
+  origin?: 'schedule' | 'heartbeat' | 'review';
 }
 
 export interface ChatState {
@@ -514,4 +522,85 @@ export interface MemorySearch {
   query: string;
   results: MemorySearchResult[];
   truncated: boolean;
+}
+
+/** Mapa da memória: arquivos e assuntos (títulos ##, rotinas) ligados por links e menções. */
+export interface MemoryGraphNode {
+  id: string;
+  kind: 'file' | 'topic';
+  label: string;
+  /** Arquivo que abre ao clicar. */
+  path: string;
+  /** indice, raiz, projetos, diario, dados... (cor do nó). */
+  group: string;
+  size: number;
+  degree: number;
+}
+
+export interface MemoryGraphEdge {
+  source: string;
+  target: string;
+  kind: 'contem' | 'link' | 'mencao';
+}
+
+export interface MemoryGraph {
+  nodes: MemoryGraphNode[];
+  edges: MemoryGraphEdge[];
+  truncated: boolean;
+}
+
+export type MemorySource = 'conversa' | 'revisao' | 'rotina' | 'heartbeat' | 'voce' | 'restaurar';
+
+export interface MemoryChange {
+  path: string;
+  change: 'criado' | 'alterado' | 'apagado';
+  added: number;
+  removed: number;
+}
+
+/** Uma mudança na memória: quando, quem (conversa, revisão, você...) e quais arquivos. */
+export interface MemoryHistoryEntry {
+  id: string;
+  at: string;
+  source: MemorySource;
+  source_label: string;
+  label: string;
+  changes: MemoryChange[];
+}
+
+export interface MemoryDiffLine {
+  kind: 'same' | 'add' | 'del' | 'gap';
+  text: string;
+}
+
+export interface MemoryDiff {
+  path: string;
+  change: MemoryChange['change'];
+  lines: MemoryDiffLine[];
+  can_restore: boolean;
+}
+
+export interface MemoryIssue {
+  kind: 'index_size' | 'not_indexed' | 'broken_links' | 'invalid_json' | 'empty' | 'big' | 'old_diary';
+  severity: 'danger' | 'warn' | 'info';
+  message: string;
+  paths: string[];
+  /** Conserto automático disponível (sem IA). */
+  fix: 'index_missing' | null;
+}
+
+export interface MemoryHealth {
+  score: number;
+  stats: {
+    files: number;
+    words: number;
+    topics: number;
+    folders: Record<string, number>;
+    index_chars: number;
+    index_limit: number;
+    diary_days: number;
+    first_diary: string | null;
+    last_diary: string | null;
+  };
+  issues: MemoryIssue[];
 }
