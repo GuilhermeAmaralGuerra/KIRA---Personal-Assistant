@@ -47,7 +47,7 @@ DATA_DIR_OVERRIDDEN = bool(os.environ.get("KIRA_DATA_DIR", "").strip())
 def set_data_dir(data_dir: Path) -> None:
     """Define a pasta de dados e todos os caminhos dentro dela."""
     global DATA_DIR, SETTINGS_FILE, NOTES_FILE, CHAT_FILE, CONVERSATIONS_DIR, REMINDERS_FILE, ACTIONS_LOG_FILE
-    global MEMORY_DIR, CLAUDE_WORK_DIR, ATTACHMENTS_DIR, BROWSER_PROFILE_DIR
+    global MEMORY_DIR, CLAUDE_WORK_DIR, ATTACHMENTS_DIR, BROWSER_PROFILE_DIR, LOGS_DIR
     DATA_DIR = data_dir
     SETTINGS_FILE = DATA_DIR / "settings.json"
     NOTES_FILE = DATA_DIR / "notes.json"
@@ -55,6 +55,8 @@ def set_data_dir(data_dir: Path) -> None:
     CONVERSATIONS_DIR = DATA_DIR / "conversas"
     REMINDERS_FILE = DATA_DIR / "lembretes.json"
     ACTIONS_LOG_FILE = DATA_DIR / "acoes.jsonl"
+    # Registro técnico (erros e avisos) para diagnóstico: logs/kira.log, até 5 arquivos de 1 MB.
+    LOGS_DIR = DATA_DIR / "logs"
     # Memória da KIRA: arquivos .md e .json que ela (via Claude) lê e atualiza a cada conversa.
     MEMORY_DIR = DATA_DIR / "memoria"
     # Arquivos internos da integração com o Claude (fora da memória: o Claude não tem acesso).
