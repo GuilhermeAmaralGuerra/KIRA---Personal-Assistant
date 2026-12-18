@@ -2,7 +2,7 @@
 
 from collections.abc import Callable
 
-from app.services.tools import app_tools, board_tools, browser_tools, file_tools, media_tools, pc_tools, productivity_tools
+from app.services.tools import agenda_tools, app_tools, board_tools, browser_tools, file_tools, media_tools, pc_tools, productivity_tools
 from app.services.tools.base import Tool, ToolContext
 
 
@@ -14,5 +14,6 @@ def build_tools(context_getter: Callable[[], ToolContext]) -> list[Tool]:
         *media_tools.TOOLS,
         *productivity_tools.TOOLS,
         *board_tools.TOOLS,
+        *agenda_tools.TOOLS,
         *browser_tools.build(context_getter),
     ]

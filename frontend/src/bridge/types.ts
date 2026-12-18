@@ -604,3 +604,98 @@ export interface MemoryHealth {
   };
   issues: MemoryIssue[];
 }
+
+/* ---- Agenda (local) ---------------------------------------------------------------------- */
+
+export type AgendaView = 'day' | 'week' | 'month' | 'year' | 'list';
+export type AgendaLayer = 'rotinas' | 'lembretes' | 'tarefas' | 'feriados' | 'diario';
+export type EventScope = 'this' | 'following' | 'all';
+
+export interface AgendaCalendar {
+  id: string;
+  name: string;
+  color: string;
+  visible: boolean;
+}
+
+export interface AgendaPrefs {
+  /** 0 = domingo, 1 = segunda. */
+  week_start: 0 | 1;
+  view: AgendaView;
+  default_duration: number;
+  /** Minutos antes (-1 = sem alerta). */
+  default_alert: number;
+  work_start: string;
+  work_end: string;
+  layers: Record<AgendaLayer, boolean>;
+}
+
+export interface Recurrence {
+  freq: 'daily' | 'weekly' | 'monthly' | 'yearly';
+  interval: number;
+  /** Semanal: 1 = segunda ... 7 = domingo. */
+  days?: number[];
+  until?: string;
+  count?: number;
+}
+
+/** Datas locais: "AAAA-MM-DD" (dia inteiro) ou "AAAA-MM-DDTHH:MM". */
+export interface EventFields {
+  title: string;
+  calendar: string;
+  all_day: boolean;
+  start: string;
+  end: string;
+  location: string;
+  notes: string;
+  alerts: number[];
+  recurrence: Recurrence | null;
+}
+
+export interface AgendaEvent extends EventFields {
+  id: string;
+  exceptions?: string[];
+  /** Ocorrência separada de uma série ("só este"). */
+  series?: string;
+  recurrence_label: string;
+}
+
+/** Uma vez de um evento dentro do período (eventos que se repetem têm várias). */
+export interface AgendaOccurrence extends EventFields {
+  id: string;
+  event_id: string;
+  occurrence: string;
+  color: string;
+  recurring: boolean;
+  recurrence_label: string;
+}
+
+/** Outras coisas com data no app (camadas). */
+export interface AgendaItem {
+  id: string;
+  kind: 'rotina' | 'lembrete' | 'tarefa' | 'feriado' | 'diario';
+  title: string;
+  start: string;
+  end: string;
+  all_day: boolean;
+  status: string;
+  detail: string;
+  /** Nome da rotina, id do lembrete/tarefa ou caminho do diário. */
+  ref?: string;
+}
+
+export interface AgendaState {
+  calendars: AgendaCalendar[];
+  prefs: AgendaPrefs;
+}
+
+export interface AgendaData extends AgendaState {
+  events: AgendaOccurrence[];
+  items: AgendaItem[];
+}
+
+export interface AgendaSearchResult extends AgendaEvent {
+  color: string;
+  next: string | null;
+  next_end: string | null;
+}

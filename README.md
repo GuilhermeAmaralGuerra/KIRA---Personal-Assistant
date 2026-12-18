@@ -35,6 +35,13 @@ diz no fim se foi arraste ou clique.
 - **Assistente**: chat com o seu Claude, com respostas em tempo real em HTML, **cartões de ação** (o que a KIRA faz no PC, com
   Permitir / Sempre permitir / Negar), **anexos** (clipe, Ctrl+V de prints, arrastar e soltar), **histórico de conversas**,
   uso do plano e botão **Parar tudo**.
+- **Agenda** (local, sem ligação com Google ou Outlook): visões **Dia**, **Semana**, **Mês**, **Ano** e **Lista**, agendas
+  coloridas (Pessoal, Trabalho, Saúde, Aniversários; editáveis), eventos de dia inteiro e de vários dias, repetição (todo dia,
+  dias úteis, semanal com dias, mensal, anual, personalizada com intervalo e fim), alertas antes do evento, local e anotações,
+  busca, duplicar, arrastar para mudar o horário/dia e redimensionar, e "só este / este e os próximos / todos" em séries. Também
+  mostra o que mais tem data no app: **rotinas** (automações), **lembretes**, **prazos de tarefas**, **feriados nacionais e
+  datas comemorativas** (calculados, sem internet) e os dias com **diário** na memória (cada camada liga/desliga em
+  **Mostrar**). Atalhos: ← → navegam, T volta para hoje, N cria um evento.
 - **Memória**: o que a KIRA sabe sobre você (`.md` e `.json`), para ver, editar, criar e apagar, com aviso de privacidade.
   Abas **Arquivos** (editor e busca), **Mapa** (o "cérebro": arquivos e assuntos ligados), **Histórico** (o que mudou, com
   antes × depois e restaurar) e **Visão geral** (saúde, consertos e memória de longo prazo).
@@ -61,7 +68,7 @@ Cada mensagem roda `claude -p` em streaming, na mesma sessão (`--resume`), usan
 ## Ferramentas: a KIRA no controle do PC
 
 O Claude usa as ferramentas por um **servidor MCP dentro da própria KIRA** (`utils/mcp_http.py`): só em `127.0.0.1`, porta
-aleatória, **token secreto por abertura** e bloqueio de Host/Origin externos. São 43 ferramentas (`services/tools/`):
+aleatória, **token secreto por abertura** e bloqueio de Host/Origin externos. São 51 ferramentas (`services/tools/`):
 
 | Grupo | Ferramentas |
 | --- | --- |
@@ -70,6 +77,7 @@ aleatória, **token secreto por abertura** e bloqueio de Host/Origin externos. S
 | Arquivos | buscar, listar, maiores arquivos, duplicados, **ler** (texto, código, PDF, Word, imagens), abrir, mostrar no Explorador, **mover** (nunca sobrescreve), criar pasta, **Lixeira** (restaurável) |
 | Música | o que está tocando, tocar/pausar/próxima/anterior, **tocar no YouTube Music/YouTube/Spotify**, arquivos locais |
 | Produtividade | notas, lembretes/timers, área de transferência (ler/histórico/copiar), **ver a tela** (print da tela da janela em uso, de uma janela, de uma tela ou de todas), abrir sites, **modo dormir da KIRA** |
+| Tarefas e agenda | quadro de tarefas (listar, criar, mudar/mover de coluna, apagar) e agenda local (ver o período com rotinas, lembretes, prazos e feriados; buscar; criar com repetição e alertas; mudar; apagar) |
 | Navegador da KIRA | abrir, ler (texto + elementos numerados), clicar, digitar, teclas, rolar, voltar, print, fechar, **abrir para o usuário fazer login** |
 
 **Segurança** (`services/tool_service.py`):
@@ -153,6 +161,22 @@ números em destaque, passo a passo, barras e gráficos SVG nas cores da KIRA. O
 fechada de tags/atributos (sem script, style, on*, iframe; classes só `kira-*`; cores fixas removidas). Links abrem no
 navegador e **imagens externas só carregam com um clique**.
 
+## Agenda
+
+`agenda.json` na pasta de dados (`services/agenda_service.py`). Datas locais sem fuso (`AAAA-MM-DD` ou `AAAA-MM-DDTHH:MM`);
+um evento que se repete é guardado uma vez e as ocorrências são calculadas para o período da tela (`expand`). "Só este" cria
+um evento separado e marca a data como exceção; "este e os próximos" corta a série no dia anterior e começa outra; "todos" a
+partir de uma ocorrência desloca a série inteira (ex.: +1 h). "Todo dia 31" cai no último dia nos meses curtos.
+
+- **Alertas**: uma thread confere a cada 15 s; na hora (ex.: 10 min antes), cria um lembrete "agora" no `ReminderService`,
+  que já avisa na pílula e no Windows, com Adiar e Concluir. Com o PC dormindo, avisa se passou no máximo 10 min.
+- **Camadas** (`services/agenda_layers.py`): rotinas com horário, lembretes (inclusive as próximas vezes dos que se
+  repetem), tarefas com prazo, feriados nacionais/pontos facultativos/datas comemorativas (Páscoa por Meeus) e dias com
+  `diario/AAAA-MM-DD.md`. Clicar abre o menu de onde veio.
+- **KIRA no chat**: `agenda_listar` (com as camadas e busca), `agenda_criar`, `agenda_atualizar` e `agenda_apagar` (pede
+  confirmação). As rotinas recebem a agenda do dia no contexto ("Bom dia" já sabe o que você tem hoje).
+- Sem integração com nada por enquanto: Google Agenda, Outlook e links `.ics` entram depois, como contas que somam na mesma tela.
+
 ## Memória
 
 `memoria/` na pasta de dados (pasta de trabalho do Claude): `MEMORIA.md` (índice, vai em toda conversa), `perfil.md`, `preferencias.md`,
@@ -193,7 +217,7 @@ Dados em **`%LOCALAPPDATA%\KIRA`** (ex.: `C:\Users\voce\AppData\Local\KIRA`), fo
 atualizar ou apagar o `KIRA.exe` não perde nada. Configurações → Dados → **Abrir** mostra a pasta. Na primeira abertura, a
 KIRA **copia** os dados da pasta antiga (`data\` ao lado do .exe, usada pelas versões anteriores) e deixa nela o aviso `DADOS-MOVIDOS.txt`;
 a pasta antiga não é apagada. Para usar outra pasta (testes, desenvolvimento), defina `KIRA_DATA_DIR`. Conteúdo: `settings.json`,
-`notes.json`, `lembretes.json`, `acoes.jsonl`,
+`notes.json`, `lembretes.json`, `agenda.json`, `tarefas.json`, `acoes.jsonl`,
 `conversas/` (histórico), `memoria/`, `logs/` e `.kira/` (arquivos internos: anexos, navegador, prompt; o Claude não tem acesso).
 
 **Logs**: `logs/kira.log` (até 5 arquivos de 1 MB) guarda avisos, erros e erros não tratados de qualquer thread, com tokens e
@@ -213,7 +237,9 @@ cabeçalhos `Authorization` trocados por `***` (`utils/logs.py`). Configuraçõe
 │   │   ├── services/
 │   │   │   ├── chat_service.py · conversation_store.py · memory_service.py · integrations.py
 │   │   │   ├── tool_service.py (confirmações, permissões, registro) · quick_commands.py
-│   │   │   ├── tools/ (pc, app, file, media, productivity, browser) · browser_service.py
+│   │   │   ├── tools/ (pc, app, file, media, productivity, board, agenda, browser) · browser_service.py
+│   │   │   ├── agenda_service.py · agenda_layers.py · board_service.py · scheduler_service.py
+│   │   │   ├── memory_history.py · memory_insights.py (histórico, mapa e saúde da memória)
 │   │   │   ├── reminder_service.py · clipboard_service.py · settings/notes/music/files/...
 │   │   └── utils/      mcp_http · claude_cli · system_control · windows_apps · hotkey · attachments · ...
 │   └── tests/          pytest (simulam tudo que mexe no sistema)

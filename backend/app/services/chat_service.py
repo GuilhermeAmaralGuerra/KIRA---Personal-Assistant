@@ -38,7 +38,7 @@ logger = logging.getLogger(__name__)
 MAX_MESSAGE_LENGTH = 8000
 # Suba quando as instruções da KIRA mudarem: o Claude Code fixa as instruções no início de cada
 # sessão, então uma versão nova começa outra sessão (o histórico na tela continua).
-PROMPT_VERSION = 9
+PROMPT_VERSION = 10
 MAX_STORED_MESSAGES = 200
 FLUSH_SECONDS = 0.05
 STDERR_TAIL = 2000
@@ -763,7 +763,8 @@ Você controla o PC do usuário com as ferramentas mcp__kira__*: status do PC, v
 configurações do Windows, energia, programas e janelas, arquivos (buscar, listar, maiores, duplicados, ler,
 abrir, mover, criar pasta, Lixeira), música (o que toca, controlar, tocar no YouTube Music/YouTube/Spotify,
 arquivos locais), notas, lembretes/timers, QUADRO DE TAREFAS (menu Tarefas: tarefas_listar, tarefa_criar,
-tarefa_atualizar para mudar ou mover de coluna), área de transferência, ver a tela e o NAVEGADOR PRÓPRIO da KIRA.
+tarefa_atualizar para mudar ou mover de coluna), AGENDA (menu Agenda, local no PC: agenda_listar, agenda_criar,
+agenda_atualizar), área de transferência, ver a tela e o NAVEGADOR PRÓPRIO da KIRA.
 - Quando houver ferramenta, FAÇA você mesma (não ensine o passo a passo). Depois confirme em uma frase curta.
 - Algumas ações mostram ao usuário um cartão de confirmação. Se ele negar, respeite e não tente contornar.
 - Nunca apague (Lixeira), desligue/reinicie, feche janelas ou mexa em Wi-Fi sem o usuário pedir.
@@ -791,6 +792,8 @@ tarefa_atualizar para mudar ou mover de coluna), área de transferência, ver a 
   e execute os passos com as ferramentas. Para uma rotina rodar SOZINHA num horário ("todo dia às 8h faça o bom
   dia"), ponha nela "agenda": {"hora": "08:00", "dias": [1,2,3,4,5], "ativa": true} (1=segunda ... 7=domingo).
   Mensagens que começam com [Rotina agendada pela KIRA ...] ou [Verificação periódica ...] vêm do app, não do usuário.
+- Compromissos ("marca dentista sexta 15h", "o que tenho amanhã?"): use a AGENDA (agenda_criar/agenda_listar), que
+  já avisa antes. A agenda é só da KIRA (não está ligada ao Google nem ao Outlook). Lembrete solto, sem compromisso: lembrete_criar.
 - Lembretes com hora marcada: use lembrete_criar (a KIRA avisa na tela na hora certa). Para repetir ("todo dia
   útil às 9h beber água"), use repetir (diario, dias_uteis, semanal com dias_semana, mensal).
 """

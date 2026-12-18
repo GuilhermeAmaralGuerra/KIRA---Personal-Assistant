@@ -7,6 +7,8 @@ from pathlib import Path
 
 from app import config
 from app.api import Api, Assistant
+from app.services import agenda_layers as layers
+from app.services.agenda_service import AgendaService, parse_range
 from app.services.board_service import BoardService
 from app.services.browser_service import BrowserService
 from app.services.chat_service import ChatService
@@ -120,6 +122,19 @@ def main() -> None:
     memory_history = MemoryHistory(memory, config.MEMORY_HISTORY_DIR)
     reminders = ReminderService(JsonStore(config.REMINDERS_FILE, list))
     board = BoardService(JsonStore(config.TASKS_FILE, dict))
+    agenda = AgendaService(JsonStore(config.AGENDA_FILE, dict))
+
+    def agenda_layers(start: str, end: str) -> list[dict]:
+        """Rotinas, lembretes, prazos de tarefas, feriados e diário entre start e end (datas)."""
+        first, last = parse_range(start, end)
+        current = settings_service.get()
+        board_data = board.board()
+        return layers.build_layers(
+            first, last, agenda.state()["prefs"]["layers"],
+            memory.routines() if current["ai"]["memory_enabled"] else [], current["schedule"]["enabled"],
+            reminders.list_all(), board_data["tasks"], {c["id"] for c in board_data["columns"] if c["done"]},
+            layers.diary_days(memory.root),
+        )
     clipboard = ClipboardService(
         read_text=system_control.read_clipboard_text,
         write_text=system_control.write_clipboard_text,
@@ -143,7 +158,7 @@ def main() -> None:
     context = ToolContext(
         services={
             "settings": settings_service, "notes": notes, "files": files, "system": system, "now_playing": now_playing,
-            "music": music, "reminders": reminders, "clipboard": clipboard, "browser": browser, "board": board,
+            "music": music, "reminders": reminders, "clipboard": clipboard, "browser": browser, "board": board, "agenda": agenda, "agenda_layers": agenda_layers,
         },
         emit_ui=island.emit,
     )
@@ -185,9 +200,10 @@ def main() -> None:
         settings_service,
         JsonStore(config.SCHEDULE_STATE_FILE, dict),
         run=lambda turn, wait: chat.run_automatic(turn, wait=wait),
-        day_context=lambda: build_day_context(
-            chat.conversations(), tool_service.recent_log(300), datetime.now().date().isoformat()
-        ),
+        day_context=lambda: "\n".join(filter(None, [
+            build_day_context(chat.conversations(), tool_service.recent_log(300), datetime.now().date().isoformat()),
+            agenda.day_summary(),
+        ])),
         review=chat.maybe_review,
     )
     def on_reminder(reminder: dict) -> None:
@@ -195,6 +211,10 @@ def main() -> None:
         notifications.reminder(reminder)
 
     reminders.set_notifier(on_reminder)
+    # Alertas da agenda ("10 min antes") viram lembretes "agora": pílula, Windows, Adiar e Concluir.
+    agenda.set_alert_handler(
+        lambda text, when: reminders.create(text, when=when), on_change=lambda: island.emit("agenda", {"action": "changed"})
+    )
 
     # Ícone na bandeja (perto do relógio): abrir, dormir/acordar, configurações e sair.
     def open_island(menu: str | None = None) -> None:
@@ -241,10 +261,11 @@ def main() -> None:
         startup=StartupService(Path(sys.executable) if config.IS_FROZEN else None),
         assistant=Assistant(
             chat=chat, memory=memory, memory_history=memory_history, tools=tool_service, reminders=reminders, clipboard=clipboard, browser=browser, vault=vault, scheduler=scheduler,
-            notifications=notifications, tray=tray, board=board, set_hotkey=set_hotkey, hotkey_active=lambda: hotkey.registered,
+            notifications=notifications, tray=tray, board=board, agenda=agenda, agenda_layers=agenda_layers, set_hotkey=set_hotkey, hotkey_active=lambda: hotkey.registered,
         ),
     )
     reminders.start()
+    agenda.start()
     clipboard.start()
     scheduler.start()
     if settings["notifications"]["tray"]:
@@ -259,6 +280,7 @@ def main() -> None:
     chat.stop()
     hotkey.stop()
     reminders.stop()
+    agenda.stop()
     scheduler.stop()
     clipboard.stop()
     browser.shutdown()

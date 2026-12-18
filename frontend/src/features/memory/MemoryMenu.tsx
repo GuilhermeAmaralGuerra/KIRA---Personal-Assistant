@@ -16,6 +16,7 @@ import { useSettings } from '../../state/SettingsProvider';
 import { cn } from '../../utils/cn';
 import { formatBytes, formatDateTime } from '../../utils/format';
 import { useChat } from '../chat/ChatProvider';
+import { takeMemoryFile } from './focus';
 import { MemoryHistoryPanel } from './MemoryHistory';
 import { MemoryMap } from './MemoryMap';
 import { MemoryOverview } from './MemoryOverview';
@@ -77,7 +78,7 @@ export function MemoryMenu() {
 
   useEffect(() => {
     void loadSummary();
-    void loadFile(INDEX_FILE);
+    void loadFile(takeMemoryFile() ?? INDEX_FILE); // outra tela pode pedir um arquivo (ex.: o diário de um dia)
   }, [loadSummary, loadFile]);
 
   // A KIRA mudou a memória numa conversa: recarrega (sem perder o que o usuário está editando).

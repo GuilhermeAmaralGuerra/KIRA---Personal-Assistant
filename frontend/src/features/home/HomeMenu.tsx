@@ -1,8 +1,8 @@
-import { AlarmClock, ArrowRight, Cpu, Globe, LogIn, MemoryStick, Music2, Play, Sparkles, SquareKanban, StickyNote } from 'lucide-react';
+import { AlarmClock, ArrowRight, CalendarDays, Cpu, Globe, LogIn, MemoryStick, Music2, Play, Sparkles, SquareKanban, StickyNote } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 
 import { bridge } from '../../bridge/api';
-import type { Board, Note, Reminder, Routine } from '../../bridge/types';
+import type { AgendaOccurrence, Board, Note, Reminder, Routine } from '../../bridge/types';
 import { Button } from '../../components/Button';
 import { Kira } from '../../components/Kira';
 import { Meter } from '../../components/layout';
@@ -12,6 +12,7 @@ import { useIsland } from '../../island/IslandProvider';
 import type { MenuId } from '../../island/menus';
 import { useSettings } from '../../state/SettingsProvider';
 import { formatLongDate, formatTime, greetingFor } from '../../utils/format';
+import { addDays, todayKey } from '../agenda/calendar';
 import { useChat } from '../chat/ChatProvider';
 import { MiniPlayer } from '../music/MiniPlayer';
 import { Onboarding } from './Onboarding';
@@ -28,6 +29,7 @@ export function HomeMenu() {
   const [reminders, setReminders] = useState<Reminder[] | null>(null);
   const [routines, setRoutines] = useState<Routine[]>([]);
   const [board, setBoard] = useState<Board | null>(null);
+  const [agenda, setAgenda] = useState<AgendaOccurrence[] | null>(null);
   // Pendentes (fora das colunas concluídas), as de prioridade alta primeiro.
   const pendingTasks = (board?.tasks ?? [])
     .filter((task) => !board?.columns.find((c) => c.id === task.column)?.done)
@@ -43,6 +45,12 @@ export function HomeMenu() {
       bridge.remindersList().then(setReminders).catch(() => setReminders([]));
       bridge.routines().then(setRoutines).catch(() => setRoutines([]));
       bridge.boardGet().then(setBoard).catch(() => setBoard({ columns: [], tasks: [] }));
+      // Hoje e amanhã (das agendas visíveis), para o cartão Agenda.
+      const today = todayKey();
+      bridge
+        .agendaGet(today, addDays(today, 1))
+        .then((data) => setAgenda(data.events.filter((e) => data.calendars.find((c) => c.id === e.calendar)?.visible !== false)))
+        .catch(() => setAgenda([]));
     }, AFTER_TRANSITION_MS);
     return () => window.clearTimeout(timer);
   }, [dataVersion]);
@@ -53,6 +61,9 @@ export function HomeMenu() {
   };
 
   const { user } = settings;
+  // O que ainda vai acontecer (eventos de hoje que já terminaram saem da lista).
+  const nowMoment = `${todayKey()}T${now.toTimeString().slice(0, 5)}`;
+  const upcomingEvents = (agenda ?? []).filter((event) => (event.all_day ? event.end >= todayKey() : event.end > nowMoment));
 
   return (
     <div className="home">
@@ -105,6 +116,25 @@ export function HomeMenu() {
                 <li key={reminder.id}>
                   <span className="home__reminder-time">{new Date(reminder.due).toLocaleString('pt-BR', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</span>
                   <span className="home__reminder-text">{reminder.text}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </HomeCard>
+
+        <HomeCard icon={CalendarDays} title="Agenda" target="agenda" onOpen={openMenu}>
+          {agenda === null ? (
+            <p className="muted">Carregando...</p>
+          ) : upcomingEvents.length === 0 ? (
+            <p className="muted">Nada marcado para hoje e amanhã. Peça: “marca dentista sexta às 15h”.</p>
+          ) : (
+            <ul className="home__reminders">
+              {upcomingEvents.slice(0, 3).map((event) => (
+                <li key={event.id}>
+                  <span className="home__reminder-time">
+                    {event.start.slice(0, 10) === todayKey() ? 'Hoje' : 'Amanhã'} {event.all_day ? '' : event.start.slice(11, 16)}
+                  </span>
+                  <span className="home__reminder-text">{event.title}</span>
                 </li>
               ))}
             </ul>

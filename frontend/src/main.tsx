@@ -5,6 +5,7 @@ import './styles/menus.css';
 import './styles/assistant.css';
 import './styles/tasks.css';
 import './styles/memory.css';
+import './styles/agenda.css';
 import './styles/kira.css';
 
 import { StrictMode } from 'react';
