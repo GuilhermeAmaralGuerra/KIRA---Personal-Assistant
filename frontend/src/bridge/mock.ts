@@ -11,6 +11,7 @@ let settings: Settings = {
   assistant: { auto_collapse: true, collapse_delay_ms: 1200, always_on_top: true, start_with_windows: false, global_hotkey: true, display: '' },
   sleep: { idle_enabled: true, idle_minutes: 15, schedule_enabled: false, start: '23:00', end: '07:00', wake_on_hover: false },
   schedule: { enabled: true, catchup_hours: 2, heartbeat_enabled: false, heartbeat_minutes: 60 },
+  notifications: { windows: 'auto', tray: true },
   music: { folder: 'C:\\Users\\voce\\Music', volume: 0.7, shuffle: false, repeat: 'off' },
   ai: {
     model: 'default', effort: 'default', memory_enabled: true, privacy_acknowledged: false,
@@ -113,6 +114,8 @@ const handlers: Record<string, (...args: unknown[]) => unknown> = {
   update_settings: (patch) => (settings = merge(settings, patch as SettingsPatch)),
   diagnostics_copy: () => ({ text: 'Diagnóstico da KIRA (simulado)', lines: 1 }),
   logs_open_folder: () => null,
+  notification_test: () => null,
+  notifications_status: () => ({ windows_available: true, tray_running: settings.notifications.tray }),
   get_claude_status: () => ({
     installed: true,
     version: 'simulado',

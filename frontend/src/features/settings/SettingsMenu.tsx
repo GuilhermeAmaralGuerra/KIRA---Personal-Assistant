@@ -13,6 +13,7 @@ import { ClaudeSetup, planName } from '../claude/ClaudeSetup';
 import { UsageMeter } from '../claude/UsageMeter';
 import { AssistantSettings } from './AssistantSettings';
 import { DisplaySetting } from './DisplaySetting';
+import { NotificationSettings } from './NotificationSettings';
 import { ScheduleSettings } from './ScheduleSettings';
 import { SleepSettings } from './SleepSettings';
 import { useMusic } from '../music/MusicProvider';
@@ -179,6 +180,8 @@ export function SettingsMenu() {
       <SleepSettings />
 
       <ScheduleSettings />
+
+      <NotificationSettings />
 
       <Section title="Sistema">
         <SettingRow

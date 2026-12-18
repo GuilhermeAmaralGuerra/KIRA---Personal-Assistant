@@ -16,6 +16,7 @@ from app.services.integrations import KiraIntegrations, migrate_plain_secrets
 from app.services.memory_service import MemoryService
 from app.services.music_service import MusicService
 from app.services.notes_service import NotesService
+from app.services.notification_service import NotificationService
 from app.services.now_playing_service import NowPlayingService
 from app.services.reminder_service import ReminderService
 from app.services.scheduler_service import SchedulerService, build_day_context
@@ -26,7 +27,8 @@ from app.services.system_service import SystemService
 from app.services.tool_service import ToolService
 from app.services.tools import build_tools
 from app.services.tools.base import ToolContext
-from app.utils import logs, system_control, win32
+from app.services.tray_service import TrayService
+from app.utils import logs, system_control, toast, win32
 from app.utils.credential_vault import default_vault
 from app.utils.data_migration import choose_data_dir
 from app.utils.hotkey import GlobalHotkey
@@ -153,7 +155,23 @@ def main() -> None:
         work_dir=config.CLAUDE_WORK_DIR,
         integrations=KiraIntegrations(mcp_server, tool_service, settings_service, vault),
     )
-    chat.set_listener(lambda event: island.emit("chat", event))
+    # Notificações do Windows (além da pílula): com tela cheia ou a ilha escondida, e sempre com botões.
+    notifications = NotificationService(
+        settings_service, reminders, emit_ui=island.emit, bring_to_front=island.bring_to_front, island_hidden=island.is_hidden
+    )
+    try:
+        toast.register_app_id(config.APP_NAME, toast.icon_png_from_ico(config.ICON_FILE, config.CLAUDE_WORK_DIR / "kira-icone.png"))
+        notifications.set_toaster(toast.WindowsToaster(notifications.on_activate))
+    except Exception:  # noqa: BLE001 - sem notificações do Windows, a pílula continua avisando
+        logging.exception("Notificações do Windows indisponíveis")
+
+    def on_chat_event(event: dict) -> None:
+        island.emit("chat", event)
+        message = event.get("message") or {}
+        if event.get("type") == "done" and message.get("origin") and not event.get("discarded"):
+            notifications.kira_said(message, event.get("label", ""))  # rotina/heartbeat que a KIRA começou sozinha
+
+    chat.set_listener(on_chat_event)
     tool_service.set_listener(chat.record_action)
 
     # Agendamentos: rotinas no horário (com execuções perdidas) e heartbeat. A KIRA começa a rodada sozinha.
@@ -166,7 +184,28 @@ def main() -> None:
             chat.conversations(), tool_service.recent_log(300), datetime.now().date().isoformat()
         ),
     )
-    reminders.set_notifier(lambda reminder: island.emit("notify", {"kind": "reminder", "reminder": reminder}))
+    def on_reminder(reminder: dict) -> None:
+        island.emit("notify", {"kind": "reminder", "reminder": reminder})
+        notifications.reminder(reminder)
+
+    reminders.set_notifier(on_reminder)
+
+    # Ícone na bandeja (perto do relógio): abrir, dormir/acordar, configurações e sair.
+    def open_island(menu: str | None = None) -> None:
+        island.bring_to_front()
+        island.emit("command", {"action": "open", "menu": menu})
+
+    tray = TrayService(
+        config.ICON_FILE,
+        config.APP_NAME,
+        actions={
+            "open": open_island,
+            "sleep": lambda: island.emit("command", {"action": "sleep"}),
+            "wake": lambda: island.emit("command", {"action": "wake"}),
+            "settings": lambda: open_island("settings"),
+            "quit": island.quit,
+        },
+    )
 
     def on_hotkey() -> None:
         island.bring_to_front()
@@ -196,18 +235,21 @@ def main() -> None:
         startup=StartupService(Path(sys.executable) if config.IS_FROZEN else None),
         assistant=Assistant(
             chat=chat, memory=memory, tools=tool_service, reminders=reminders, clipboard=clipboard, browser=browser, vault=vault, scheduler=scheduler,
-            set_hotkey=set_hotkey, hotkey_active=lambda: hotkey.registered,
+            notifications=notifications, tray=tray, set_hotkey=set_hotkey, hotkey_active=lambda: hotkey.registered,
         ),
     )
     reminders.start()
     clipboard.start()
     scheduler.start()
+    if settings["notifications"]["tray"]:
+        tray.start()
 
     island.create(js_api=api)
     island.run(debug=bool(config.DEV_SERVER_URL))
 
     # ---- encerramento ----
     logging.info("KIRA encerrando")
+    tray.stop()
     chat.stop()
     hotkey.stop()
     reminders.stop()

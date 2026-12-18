@@ -9,6 +9,7 @@ from app.utils.json_store import JsonStore
 THEMES = ("dark", "graphite", "light")
 COLLAPSED_DISPLAYS = ("clock", "greeting", "music")
 REPEAT_MODES = ("off", "all", "one")
+NOTIFICATION_MODES = ("auto", "always", "never")
 # Modelos do Claude que a KIRA pode usar ("default" = o padrão do plano do usuário).
 AI_MODELS = ("default", "haiku", "sonnet", "opus", "fable")
 AI_EFFORTS = ("default", "low", "medium", "high", "xhigh", "max")
@@ -67,6 +68,12 @@ def default_settings(music_folder: str) -> dict[str, Any]:
             # Desligado por padrão porque cada verificação usa o limite do plano.
             "heartbeat_enabled": False,
             "heartbeat_minutes": 60,
+        },
+        "notifications": {
+            # Notificação do Windows além da pílula: "auto" (tela cheia ou ilha escondida), "always" ou "never".
+            "windows": "auto",
+            # Ícone da KIRA na bandeja (perto do relógio).
+            "tray": True,
         },
         "music": {
             "folder": music_folder,
@@ -143,6 +150,9 @@ class SettingsService:
         schedule = settings["schedule"]
         schedule["catchup_hours"] = _clamp(int(schedule["catchup_hours"]), 0, 24)
         schedule["heartbeat_minutes"] = _clamp(int(schedule["heartbeat_minutes"]), 15, 720)
+
+        if settings["notifications"]["windows"] not in NOTIFICATION_MODES:
+            settings["notifications"]["windows"] = "auto"
 
         music["volume"] = round(_clamp(float(music["volume"]), 0.0, 1.0), 2)
         if music["repeat"] not in REPEAT_MODES:

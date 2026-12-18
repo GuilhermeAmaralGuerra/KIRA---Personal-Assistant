@@ -78,6 +78,8 @@ export const bridge = {
   /** Copia para a área de transferência versões + fim do log (sem segredos), para pedir suporte. */
   diagnosticsCopy: () => call<{ text: string; lines: number }>('diagnostics_copy'),
   logsOpenFolder: () => call<null>('logs_open_folder'),
+  notificationTest: () => call<null>('notification_test'),
+  notificationsStatus: () => call<{ windows_available: boolean; tray_running: boolean }>('notifications_status'),
 
   getClaudeStatus: (refresh = false) => call<ClaudeStatus>('get_claude_status', refresh),
   openClaudeInstall: () => call<null>('open_claude_install'),

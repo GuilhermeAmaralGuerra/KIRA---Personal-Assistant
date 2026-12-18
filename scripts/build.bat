@@ -31,6 +31,7 @@ python -m PyInstaller ^
   --collect-submodules comtypes ^
   --collect-submodules pycaw ^
   --hidden-import websocket ^
+  --hidden-import pystray._win32 ^
   "%ROOT%\backend\main.py" || goto :error
 
 echo.

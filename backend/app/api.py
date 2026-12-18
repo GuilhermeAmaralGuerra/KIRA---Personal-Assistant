@@ -22,7 +22,9 @@ from app.services.music_service import MusicService
 from app.services.notes_service import NotesService
 from app.services.now_playing_service import NowPlayingService
 from app.services.reminder_service import ReminderService, parse_when
+from app.services.notification_service import NotificationService
 from app.services.scheduler_service import SchedulerService
+from app.services.tray_service import TrayService
 from app.services.settings_service import SettingsService
 from app.services.startup_service import StartupService
 from app.services.storage_service import StorageService
@@ -49,6 +51,8 @@ class Assistant:
     browser: BrowserService
     vault: Vault  # cofre do Windows (tokens dos conectores e, depois, Telegram, Google...)
     scheduler: SchedulerService  # rotinas no horário e heartbeat
+    notifications: NotificationService  # avisos também pelo Windows (tela cheia, ilha escondida)
+    tray: TrayService  # ícone na bandeja
     set_hotkey: Callable[[bool], bool]  # liga/desliga o atalho global; devolve se está ativo
     hotkey_active: Callable[[], bool]
 
@@ -285,10 +289,27 @@ class Api:
         return self._handle(lambda: self._assistant.reminders.cancel(reminder_id))
 
     def reminder_dismiss(self, reminder_id: str) -> dict[str, Any]:
-        return self._handle(lambda: self._assistant.reminders.dismiss(reminder_id))
+        def dismiss() -> dict[str, Any]:
+            reminder = self._assistant.reminders.dismiss(reminder_id)
+            self._assistant.notifications.resolved(reminder_id)  # tira a notificação dele da Central
+            return reminder
+
+        return self._handle(dismiss)
 
     def reminder_snooze(self, reminder_id: str, minutes: int = 5) -> dict[str, Any]:
-        return self._handle(lambda: self._assistant.reminders.snooze(reminder_id, int(minutes)))
+        def snooze() -> dict[str, Any]:
+            reminder = self._assistant.reminders.snooze(reminder_id, int(minutes))
+            self._assistant.notifications.resolved(reminder_id)
+            return reminder
+
+        return self._handle(snooze)
+
+    def notification_test(self) -> dict[str, Any]:
+        """Configurações → Bandeja e notificações → Testar."""
+        return self._handle(self._assistant.notifications.test)
+
+    def notifications_status(self) -> dict[str, Any]:
+        return self._handle(lambda: {"windows_available": self._assistant.notifications.available, "tray_running": self._assistant.tray.running})
 
     # ---- rotinas, navegador, área de transferência ---------------------------------------------
 
@@ -443,6 +464,8 @@ class Api:
             self._assistant.set_hotkey(new["global_hotkey"])
         if previous["ai"]["browser_visible"] != current["ai"]["browser_visible"]:
             self._assistant.browser.close()  # reabre no modo novo na próxima vez
+        if previous["notifications"]["tray"] != current["notifications"]["tray"]:
+            self._assistant.tray.set_enabled(current["notifications"]["tray"])
         if not current["ai"]["clipboard_history"]:
             self._assistant.clipboard.clear()
         if new["start_with_windows"] != self._startup.is_enabled() and self._startup.is_supported:
