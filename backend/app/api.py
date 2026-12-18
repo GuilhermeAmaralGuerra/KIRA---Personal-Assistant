@@ -110,8 +110,8 @@ class Api:
 
         return self._handle(load)
 
-    def set_mode(self, mode: str) -> dict[str, Any]:
-        return self._handle(lambda: self._island.set_mode(mode))
+    def set_mode(self, mode: str, sequence: int | None = None) -> dict[str, Any]:
+        return self._handle(lambda: self._island.set_mode(mode, sequence if isinstance(sequence, int) else None))
 
     def sleep_drag(self) -> dict[str, Any]:
         """Modo dormir: botão do mouse apertado na pílula (arrastar ou, se não mexer, acordar)."""

@@ -21,8 +21,13 @@ SPI_GETWORKAREA = 0x0030
 SM_SWAPBUTTON = 23
 VK_LBUTTON = 0x01
 VK_RBUTTON = 0x02
+SWP_NOSIZE = 0x0001
+SWP_NOMOVE = 0x0002
 SWP_NOZORDER = 0x0004
 SWP_NOACTIVATE = 0x0010
+SWP_ASYNCWINDOWPOS = 0x4000
+HWND_TOPMOST = -1
+HWND_NOTOPMOST = -2
 DWMWA_WINDOW_CORNER_PREFERENCE = 33
 DWMWCP_DONOTROUND = 1
 DWMWCP_ROUND = 2
@@ -185,8 +190,25 @@ def get_dpi_scale(hwnd: int) -> float:
 
 
 def set_window_bounds(hwnd: int, rect: Rect) -> None:
+    """Move/redimensiona a janela SEM esperar a thread dela (SWP_ASYNCWINDOWPOS).
+
+    As animações rodam em outra thread. Esperar a thread da janela (o padrão do SetWindowPos)
+    travava a KIRA quando duas mudanças chegavam juntas (ex.: animação + "sempre visível" ao
+    entrar na tela cheia): a janela congelava no tamanho antigo com o conteúdo já em tela cheia.
+    """
     user32.SetWindowPos(
-        hwnd, None, rect.left, rect.top, rect.width, rect.height, SWP_NOZORDER | SWP_NOACTIVATE
+        hwnd, None, rect.left, rect.top, rect.width, rect.height, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS
+    )
+
+
+def set_topmost(hwnd: int, on_top: bool) -> None:
+    """Liga/desliga o "sempre visível" direto no Windows, também sem esperar a thread da janela.
+
+    (O `window.on_top` do pywebview muda o TopMost do WinForms a partir da thread que chamou,
+    e isso travava junto com a animação.)"""
+    user32.SetWindowPos(
+        hwnd, HWND_TOPMOST if on_top else HWND_NOTOPMOST, 0, 0, 0, 0,
+        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS,
     )
 
 
