@@ -22,6 +22,7 @@ import type {
   IslandMode,
   MediaCommand,
   MemoryFileContent,
+  MemorySearch,
   MemorySummary,
   MusicLibrary,
   Note,
@@ -116,6 +117,7 @@ export const bridge = {
   clipboardClear: () => call<null>('clipboard_clear'),
 
   memorySummary: () => call<MemorySummary>('memory_summary'),
+  memorySearch: (query: string) => call<MemorySearch>('memory_search', query),
   memoryRead: (path: string) => call<MemoryFileContent>('memory_read', path),
   memoryWrite: (path: string, content: string) => call<MemoryFileContent>('memory_write', path, content),
   memoryCreate: (path: string) => call<MemoryFileContent>('memory_create', path),

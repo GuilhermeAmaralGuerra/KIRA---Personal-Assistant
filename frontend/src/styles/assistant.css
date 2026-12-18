@@ -552,6 +552,120 @@
   color: #f59e0b;
 }
 
+.memory__body--searching {
+  grid-template-columns: 320px 1fr;
+}
+
+.memory__search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-faint);
+}
+
+.memory__search:focus-within {
+  border-color: var(--accent);
+}
+
+.memory__search-input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+}
+
+.memory__search-input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.memory__search-status {
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.memory__results ul {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+  list-style: none;
+}
+
+.memory-result {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  padding: 7px 8px;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  text-align: left;
+}
+
+.memory-result:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.memory-result--active {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.memory-result__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.memory-result__count {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-faint);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.memory-result__snippet {
+  display: flex;
+  gap: 6px;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.memory-result__line {
+  flex: none;
+  min-width: 18px;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.memory-result__text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.memory-result__text mark {
+  padding: 0 2px;
+  border-radius: 3px;
+  background: var(--accent-soft);
+  color: var(--text);
+  font-weight: 600;
+}
+
 .memory__files-footer {
   margin-top: auto;
   padding: 6px 4px 0;

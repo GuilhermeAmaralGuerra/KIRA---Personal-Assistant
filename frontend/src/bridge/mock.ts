@@ -1,5 +1,6 @@
 /** Backend simulado, usado apenas ao abrir a interface direto no navegador. */
 import type { BridgeResponse } from './api';
+import { normalize } from '../island/normalize';
 import { emitLocal } from './events';
 import type { ChatMessage, ChatState, MemoryFileContent, Note, Reminder, Settings, SettingsPatch } from './types';
 
@@ -180,6 +181,27 @@ const handlers: Record<string, (...args: unknown[]) => unknown> = {
       return info;
     });
     return { root: '(navegador)/memoria', files, total_size: files.reduce((sum, f) => sum + f.size, 0), updated_at: nowIso() };
+  },
+  memory_search: (query) => {
+    // Versão simples da busca do Python: sem acentos, todas as palavras no arquivo, destaque por palavra.
+    const terms = normalize(String(query)).split(/\s+/).filter(Boolean);
+    if (terms.join('').length < 2) return { query, results: [], truncated: false };
+    const results = Object.entries(memoryFiles)
+      .filter(([, content]) => terms.every((term) => normalize(content).includes(term)))
+      .map(([path, content]) => {
+        const snippets = content
+          .split('\n')
+          .map((text, index) => ({ line: index + 1, text, folded: text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase() }))
+          .filter(({ folded }) => terms.some((term) => folded.includes(term)))
+          .slice(0, 3)
+          .map(({ line, text, folded }) => ({
+            line,
+            text,
+            highlights: terms.filter((term) => folded.includes(term)).map((term) => [folded.indexOf(term), folded.indexOf(term) + term.length]),
+          }));
+        return { path, name: path.split('/').pop() ?? path, kind: path.endsWith('.json') ? 'json' : 'md', matches: snippets.length, name_match: false, snippets };
+      });
+    return { query, results, truncated: false };
   },
   memory_read: (path) => memoryFile(String(path)),
   memory_write: (path, content) => {

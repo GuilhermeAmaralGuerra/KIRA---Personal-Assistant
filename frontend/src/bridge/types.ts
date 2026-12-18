@@ -393,3 +393,26 @@ export interface MemorySummary {
 export interface MemoryFileContent extends MemoryFile {
   content: string;
 }
+
+/** Um trecho de uma linha que tem a busca; `highlights` = posições [início, fim) a destacar no texto. */
+export interface MemorySnippet {
+  line: number;
+  text: string;
+  highlights: [number, number][];
+}
+
+export interface MemorySearchResult {
+  path: string;
+  name: string;
+  kind: 'md' | 'json';
+  matches: number;
+  /** A busca também aparece no nome/caminho do arquivo. */
+  name_match: boolean;
+  snippets: MemorySnippet[];
+}
+
+export interface MemorySearch {
+  query: string;
+  results: MemorySearchResult[];
+  truncated: boolean;
+}
