@@ -1,6 +1,8 @@
-import { Brain, CalendarClock, FolderOpen, Gauge, Home, Music2, Palette, Settings2, Sparkles, StickyNote, type LucideIcon } from 'lucide-react';
+import {
+  Brain, CalendarClock, FolderOpen, Gauge, Home, Music2, Palette, Settings2, Sparkles, SquareKanban, StickyNote, type LucideIcon,
+} from 'lucide-react';
 
-export type MenuId = 'home' | 'chat' | 'routines' | 'memory' | 'music' | 'files' | 'notes' | 'system' | 'profile' | 'settings';
+export type MenuId = 'home' | 'chat' | 'tasks' | 'routines' | 'memory' | 'music' | 'files' | 'notes' | 'system' | 'profile' | 'settings';
 
 export interface MenuDefinition {
   id: MenuId;
@@ -12,6 +14,7 @@ export interface MenuDefinition {
 export const MENUS: MenuDefinition[] = [
   { id: 'home', label: 'Início', description: 'Seu resumo do momento', icon: Home },
   { id: 'chat', label: 'Assistente', description: 'Converse com a KIRA', icon: Sparkles },
+  { id: 'tasks', label: 'Tarefas', description: 'Quadro de tarefas', icon: SquareKanban },
   { id: 'routines', label: 'Rotinas', description: 'Rotinas e agendamentos', icon: CalendarClock },
   { id: 'memory', label: 'Memória', description: 'O que a KIRA sabe de você', icon: Brain },
   { id: 'music', label: 'Músicas', description: 'Sua biblioteca local', icon: Music2 },

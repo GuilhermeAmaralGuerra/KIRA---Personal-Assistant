@@ -96,9 +96,19 @@ tela Início: a KIRA executa os passos com as ferramentas.
   (e somem da ilha); rotinas e heartbeat que a KIRA rodou sozinha também avisam. Sem instalador, a KIRA registra o nome e o
   ícone em `HKCU\Software\Classes\AppUserModelId\KIRA.Assistente` ao abrir.
 
+### Menu Tarefas (quadro)
+
+Quadro com colunas **Planejamento → Em andamento → Em revisão → Concluídas** (`services/board_service.py`, salvo em
+`tarefas.json`). As colunas são editáveis (renomear, criar, apagar, reordenar) e as marcadas como **Concluída** (ex.:
+"Concluídas", "Aprovadas") não contam como pendentes nem atrasadas. Cartões com prioridade, prazo (vermelho se atrasado),
+etiquetas e anotações; **arraste** entre colunas ou dentro delas; busca sem acentos e filtro de prioridade. A KIRA também usa o
+quadro pelo chat (`tarefas_listar`, `tarefa_criar`, `tarefa_atualizar`, `tarefa_apagar` com confirmação). A tela Início mostra as
+pendentes.
+
 ### Agendamentos (a KIRA faz coisas sem você pedir)
 
-`services/scheduler_service.py`, configurável em Configurações → **Rotinas e agendamentos**:
+`services/scheduler_service.py`, no menu **Rotinas** (rotinas com criar/editar/apagar pela tela, rodar agora, verificação
+periódica com a lista editável e histórico do que rodou ou foi perdido):
 
 - **Rotinas no horário**: uma rotina com `"agenda": {"hora": "08:00", "dias": [1,2,3,4,5], "ativa": true}` (1 = segunda) roda
   sozinha. Na conversa aparece a linha "Rotina: Bom dia" e a resposta (`ChatService.run_automatic`); se a KIRA estiver

@@ -1,8 +1,8 @@
-import { AlarmClock, ArrowRight, Cpu, Globe, LogIn, MemoryStick, Music2, Play, Sparkles, StickyNote } from 'lucide-react';
+import { AlarmClock, ArrowRight, Cpu, Globe, LogIn, MemoryStick, Music2, Play, Sparkles, SquareKanban, StickyNote } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 
 import { bridge } from '../../bridge/api';
-import type { Note, Reminder, Routine } from '../../bridge/types';
+import type { Board, Note, Reminder, Routine } from '../../bridge/types';
 import { Button } from '../../components/Button';
 import { Kira } from '../../components/Kira';
 import { Meter } from '../../components/layout';
@@ -27,6 +27,11 @@ export function HomeMenu() {
   const [notes, setNotes] = useState<Note[] | null>(null);
   const [reminders, setReminders] = useState<Reminder[] | null>(null);
   const [routines, setRoutines] = useState<Routine[]>([]);
+  const [board, setBoard] = useState<Board | null>(null);
+  // Pendentes (fora das colunas concluídas), as de prioridade alta primeiro.
+  const pendingTasks = (board?.tasks ?? [])
+    .filter((task) => !board?.columns.find((c) => c.id === task.column)?.done)
+    .sort((a, b) => Number(b.priority === 'alta') - Number(a.priority === 'alta'));
   const { send, mood, isReplying, dataVersion } = useChat();
   const { status: browser, openLogin } = useKiraBrowser();
   const accountSites = settings.ai.browser_account_sites;
@@ -37,6 +42,7 @@ export function HomeMenu() {
       bridge.listNotes().then(setNotes).catch(() => setNotes([]));
       bridge.remindersList().then(setReminders).catch(() => setReminders([]));
       bridge.routines().then(setRoutines).catch(() => setRoutines([]));
+      bridge.boardGet().then(setBoard).catch(() => setBoard({ columns: [], tasks: [] }));
     }, AFTER_TRANSITION_MS);
     return () => window.clearTimeout(timer);
   }, [dataVersion]);
@@ -99,6 +105,23 @@ export function HomeMenu() {
                 <li key={reminder.id}>
                   <span className="home__reminder-time">{new Date(reminder.due).toLocaleString('pt-BR', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</span>
                   <span className="home__reminder-text">{reminder.text}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </HomeCard>
+
+        <HomeCard icon={SquareKanban} title="Tarefas" target="tasks" onOpen={openMenu}>
+          {board === null ? (
+            <p className="muted">Carregando...</p>
+          ) : pendingTasks.length === 0 ? (
+            <p className="muted">Nada pendente. Crie no menu Tarefas ou peça: “põe ‘revisar contrato’ em planejamento”.</p>
+          ) : (
+            <ul className="home__reminders">
+              {pendingTasks.slice(0, 3).map((task) => (
+                <li key={task.id}>
+                  <span className="home__reminder-time">{board.columns.find((c) => c.id === task.column)?.name}</span>
+                  <span className="home__reminder-text">{task.title}</span>
                 </li>
               ))}
             </ul>

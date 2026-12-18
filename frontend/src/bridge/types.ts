@@ -407,6 +407,40 @@ export interface Routine {
   proxima?: string | null;
 }
 
+/* ---- Quadro de tarefas (menu Tarefas) ------------------------------------------------------ */
+
+export type TaskPriority = 'baixa' | 'media' | 'alta';
+
+export interface BoardColumn {
+  id: string;
+  name: string;
+  /** Coluna de tarefas terminadas (não contam como pendentes nem atrasadas). */
+  done: boolean;
+}
+
+export interface BoardTask {
+  id: string;
+  title: string;
+  notes: string;
+  column: string;
+  priority: TaskPriority;
+  /** Prazo AAAA-MM-DD. */
+  due: string | null;
+  tags: string[];
+  created_at: string;
+  updated_at: string;
+  done_at: string | null;
+}
+
+export interface Board {
+  columns: BoardColumn[];
+  /** Na ordem de cada coluna. */
+  tasks: BoardTask[];
+}
+
+/** Coluna como a tela manda salvar (nova = sem id). */
+export type BoardColumnDraft = { id?: string; name: string; done: boolean };
+
 /** Rotina completa (menu Rotinas): o que fica em dados/rotinas.json. */
 export interface RoutineFull {
   nome: string;

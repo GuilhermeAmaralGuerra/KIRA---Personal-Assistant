@@ -3,6 +3,7 @@ import type { BridgeResponse } from './api';
 import { normalize } from '../island/normalize';
 import { emitLocal } from './events';
 import type {
+  Board, BoardColumnDraft, BoardTask,
   ChatMessage, ChatState, MemoryFileContent, Note, Reminder, ReminderRepeat, Routine, RoutineAgenda, RoutineFull, RoutinesState, Settings,
   SettingsPatch,
 } from './types';
@@ -21,6 +22,26 @@ let settings: Settings = {
   },
 };
 let notes: Note[] = [];
+const mockTask = (id: string, title: string, column: string, extra: Partial<BoardTask> = {}): BoardTask => ({
+  // (nowIso é declarado mais abaixo: aqui a data vai direto)
+  id, title, column, notes: '', priority: 'media', due: null, tags: [], created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+  done_at: null, ...extra,
+});
+let board: Board = {
+  columns: [
+    { id: 'planejamento', name: 'Planejamento', done: false },
+    { id: 'andamento', name: 'Em andamento', done: false },
+    { id: 'revisao', name: 'Em revisão', done: false },
+    { id: 'concluidas', name: 'Concluídas', done: true },
+  ],
+  tasks: [
+    mockTask('t1', 'Planejar a viagem de março', 'planejamento', { tags: ['pessoal'], due: '2027-01-15' }),
+    mockTask('t2', 'Revisar contrato do cliente', 'planejamento', { priority: 'alta', due: '2026-12-10', tags: ['trabalho'], notes: 'Cláusulas 4 e 7' }),
+    mockTask('t3', 'Atualizar o relatório mensal', 'andamento', { tags: ['trabalho'] }),
+    mockTask('t4', 'Organizar a pasta Downloads', 'revisao', { priority: 'baixa' }),
+    mockTask('t5', 'Pagar a conta de luz', 'concluidas', { done_at: new Date().toISOString() }),
+  ],
+};
 const routineDetails: Record<string, { gatilhos: string[]; passos: string[] }> = {
   'Bom dia': { gatilhos: ['bom dia', 'começar o dia'], passos: ['Dizer bom dia e a data de hoje', 'Pesquisar a previsão do tempo', 'Listar os lembretes de hoje', 'Perguntar se quer ouvir música'] },
   'Modo foco': { gatilhos: ['modo foco'], passos: ['Abrir o não perturbe', 'Criar um timer de 50 minutos', 'Tocar música calma'] },
@@ -186,6 +207,52 @@ const handlers: Record<string, (...args: unknown[]) => unknown> = {
   reminder_cancel: (id) => (reminders = reminders.map((r) => (r.id === id ? { ...r, status: 'cancelled' } : r))).find((r) => r.id === id),
   reminder_dismiss: (id) => (reminders = reminders.map((r) => (r.id === id ? { ...r, status: 'done' } : r))).find((r) => r.id === id),
   reminder_snooze: (id) => reminders.find((r) => r.id === id),
+  board_get: () => board,
+  task_create: (title, column, fields) => {
+    const now = nowIso();
+    const columnId = (column as string | null) ?? board.columns[0].id;
+    const task: BoardTask = {
+      id: crypto.randomUUID().slice(0, 10), title: String(title).trim(), notes: '', priority: 'media', due: null, tags: [],
+      ...(fields as Partial<BoardTask>), column: columnId, created_at: now, updated_at: now,
+      done_at: board.columns.find((c) => c.id === columnId)?.done ? now : null,
+    };
+    if (!task.title) throw new Error('Dê um título para a tarefa.');
+    board = { ...board, tasks: [...board.tasks, task] };
+    return task;
+  },
+  task_update: (id, changes) => {
+    board = { ...board, tasks: board.tasks.map((t) => (t.id === id ? { ...t, ...(changes as Partial<BoardTask>), updated_at: nowIso() } : t)) };
+    return board.tasks.find((t) => t.id === id);
+  },
+  task_move: (id, column, index) => {
+    const task = { ...board.tasks.find((t) => t.id === id)!, column: String(column) };
+    task.done_at = board.columns.find((c) => c.id === task.column)?.done ? task.done_at ?? nowIso() : null;
+    const others = board.tasks.filter((t) => t.id !== id);
+    const inColumn = others.filter((t) => t.column === task.column);
+    const position = index === null || index === undefined ? inColumn.length : Math.min(Number(index), inColumn.length);
+    const at = position < inColumn.length ? others.indexOf(inColumn[position]) : inColumn.length ? others.indexOf(inColumn[inColumn.length - 1]) + 1 : others.length;
+    others.splice(at, 0, task);
+    board = { ...board, tasks: others };
+    return task;
+  },
+  task_delete: (id) => {
+    const task = board.tasks.find((t) => t.id === id);
+    board = { ...board, tasks: board.tasks.filter((t) => t.id !== id) };
+    return task;
+  },
+  board_columns_save: (columns, moveTo) => {
+    const list = (columns as BoardColumnDraft[]).map((c, i) => ({ id: c.id ?? `col${Date.now()}${i}`, name: c.name, done: c.done }));
+    const kept = new Set(list.map((c) => c.id));
+    const target = typeof moveTo === 'string' && kept.has(moveTo) ? moveTo : list[0].id;
+    board = { columns: list, tasks: board.tasks.map((t) => (kept.has(t.column) ? t : { ...t, column: target })) };
+    return board;
+  },
+  board_clear_done: () => {
+    const done = new Set(board.columns.filter((c) => c.done).map((c) => c.id));
+    const before = board.tasks.length;
+    board = { ...board, tasks: board.tasks.filter((t) => !done.has(t.column)) };
+    return before - board.tasks.length;
+  },
   routines: () => routines,
   routines_full: () => routinesState(),
   routine_save: (original, routine) => {
