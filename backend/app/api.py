@@ -321,6 +321,31 @@ class Api:
 
         return self._handle(load)
 
+    # ---- menu Rotinas ----------------------------------------------------------------------
+
+    def routines_full(self) -> dict[str, Any]:
+        """Rotinas completas (nome, frases, passos, horário) + próxima vez + histórico do agendador."""
+        def load() -> dict[str, Any]:
+            upcoming = self._assistant.scheduler.next_runs()
+            routines = [{**routine, "proxima": upcoming.get(routine["nome"])} for routine in self._memory.routines_full()]
+            return {"routines": routines, **self._assistant.scheduler.status()}
+
+        return self._handle(load)
+
+    def routine_save(self, original: str | None, routine: dict[str, Any]) -> dict[str, Any]:
+        def save() -> dict[str, Any]:
+            self._memory.save_routine(original if isinstance(original, str) else None, routine)
+            return self.routines_full()["data"]
+
+        return self._handle(save)
+
+    def routine_delete(self, name: str) -> dict[str, Any]:
+        def delete() -> dict[str, Any]:
+            self._memory.delete_routine(str(name or ""))
+            return self.routines_full()["data"]
+
+        return self._handle(delete)
+
     def routine_schedule(self, name: str, agenda: dict[str, Any] | None = None) -> dict[str, Any]:
         """Liga/muda/tira o horário de uma rotina (Configurações → Rotinas e agendamentos)."""
         def update() -> list[dict[str, Any]]:

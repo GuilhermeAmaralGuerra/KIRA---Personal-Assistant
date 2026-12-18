@@ -30,6 +30,7 @@ CHECK_SECONDS = 20.0
 # Mesmo com "só na hora" (0 h), aceita um pequeno atraso (a thread confere a cada 20 s, o PC pode travar).
 ON_TIME_WINDOW = timedelta(minutes=5)
 LOOKBACK_DAYS = 8
+MAX_HISTORY = 40
 
 Runner = Callable[[AutoTurn, bool], bool]  # (rodada, esperar na fila) -> vai rodar?
 DayContext = Callable[[], str]
@@ -131,13 +132,24 @@ class SchedulerService:
             late = now - occurrence
             if late > window:
                 logger.info("Rotina %s das %s não rodou: o PC estava desligado há mais tempo que o permitido", name, agenda["hora"])
+                _record(state, name, occurrence, now, "perdida")
                 continue
             if not memory_on:
                 logger.info("Rotina %s não rodou: a memória está desligada", name)
+                _record(state, name, occurrence, now, "memoria_desligada")
                 continue
             if self._run(self._routine_turn(name, agenda, occurrence, late), True):
                 started.append(name)
+                _record(state, name, occurrence, now, "atrasada" if late > ON_TIME_WINDOW else "rodou")
+            else:
+                _record(state, name, occurrence, now, "sem_claude")
         return started, changed
+
+    def status(self) -> dict[str, Any]:
+        """Para o menu Rotinas: o que rodou (ou não) por último e quando foi a última verificação periódica."""
+        with self._lock:
+            state = self._state()
+        return {"history": state["history"][:MAX_HISTORY], "heartbeat_at": state.get("heartbeat_at")}
 
     def _routine_turn(self, name: str, agenda: dict[str, Any], occurrence: datetime, late: timedelta) -> AutoTurn:
         delay = f" (era para as {agenda['hora']}, mas o PC estava desligado)" if late > ON_TIME_WINDOW else ""
@@ -192,6 +204,8 @@ class SchedulerService:
         for key in ("routines", "defaults"):
             if not isinstance(data.get(key), dict):
                 data[key] = {}
+        if not isinstance(data.get("history"), list):
+            data["history"] = []
         return data
 
 
@@ -209,6 +223,12 @@ def build_day_context(conversations: list[dict[str, Any]], actions: list[dict[st
         labels = list(dict.fromkeys(str(a.get("label") or a.get("title") or "")[:60] for a in done))
         lines.append(f"- Ações da KIRA no PC hoje ({len(done)}): " + "; ".join(labels[:15]))
     return "\n".join(lines)
+
+
+def _record(state: dict[str, Any], name: str, occurrence: datetime, now: datetime, status: str) -> None:
+    """Histórico (mais recente primeiro): rodou, atrasada, perdida, memoria_desligada ou sem_claude."""
+    entry = {"nome": name, "horario": occurrence.isoformat(timespec="minutes"), "em": now.isoformat(timespec="seconds"), "status": status}
+    state["history"] = [entry, *state["history"]][:MAX_HISTORY]
 
 
 def _signature(agenda: dict[str, Any]) -> str:

@@ -1,4 +1,4 @@
-import { ClipboardCopy, FolderOpen, LogOut, Power, RefreshCw, RotateCcw } from 'lucide-react';
+import { CalendarClock, ClipboardCopy, FolderOpen, LogOut, Power, RefreshCw, RotateCcw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { bridge, errorMessage } from '../../bridge/api';
@@ -6,6 +6,7 @@ import { Button } from '../../components/Button';
 import type { AiEffort, AiModel } from '../../bridge/types';
 import { Segmented, Slider, Toggle } from '../../components/controls';
 import { MenuHeader, Section, SettingRow } from '../../components/layout';
+import { useIsland } from '../../island/IslandProvider';
 import { useNotify } from '../../state/NotifyProvider';
 import { useSettings } from '../../state/SettingsProvider';
 import { isConnected, useChat } from '../chat/ChatProvider';
@@ -14,7 +15,6 @@ import { UsageMeter } from '../claude/UsageMeter';
 import { AssistantSettings } from './AssistantSettings';
 import { DisplaySetting } from './DisplaySetting';
 import { NotificationSettings } from './NotificationSettings';
-import { ScheduleSettings } from './ScheduleSettings';
 import { SleepSettings } from './SleepSettings';
 import { useMusic } from '../music/MusicProvider';
 
@@ -46,6 +46,7 @@ const EFFORT_OPTIONS: readonly { value: AiEffort; label: string }[] = [
 /** Configurações da KIRA (Claude, comportamento da ilha, sistema e dados). */
 export function SettingsMenu() {
   const { settings, app, update, replace } = useSettings();
+  const { openMenu } = useIsland();
   const { chooseFolder } = useMusic();
   const { connection, rateLimit, refreshConnection, checkingConnection } = useChat();
   const [confirmLogout, setConfirmLogout] = useState(false);
@@ -179,7 +180,16 @@ export function SettingsMenu() {
 
       <SleepSettings />
 
-      <ScheduleSettings />
+      <Section title="Rotinas e agendamentos">
+        <SettingRow
+          label="Agora têm menu próprio"
+          description="Rotinas, horários, execuções perdidas, verificação periódica e histórico ficam no menu Rotinas."
+        >
+          <Button icon={CalendarClock} onClick={() => openMenu('routines')}>
+            Abrir Rotinas
+          </Button>
+        </SettingRow>
+      </Section>
 
       <NotificationSettings />
 
