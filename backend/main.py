@@ -11,7 +11,7 @@ from app.services.chat_service import ChatService
 from app.services.clipboard_service import ClipboardService
 from app.services.conversation_store import ConversationStore
 from app.services.files_service import FilesService, QuickFolder
-from app.services.integrations import KiraIntegrations
+from app.services.integrations import KiraIntegrations, migrate_plain_secrets
 from app.services.memory_service import MemoryService
 from app.services.music_service import MusicService
 from app.services.notes_service import NotesService
@@ -25,6 +25,7 @@ from app.services.tool_service import ToolService
 from app.services.tools import build_tools
 from app.services.tools.base import ToolContext
 from app.utils import logs, system_control, win32
+from app.utils.credential_vault import default_vault
 from app.utils.data_migration import choose_data_dir
 from app.utils.hotkey import GlobalHotkey
 from app.utils.json_store import JsonStore
@@ -74,6 +75,9 @@ def main() -> None:
     settings_service = SettingsService(
         JsonStore(config.SETTINGS_FILE, dict), default_music_folder=str(get_known_folder("music"))
     )
+    # Cofre do Windows: tokens dos conectores que ainda estavam em texto puro vão para ele.
+    vault = default_vault()
+    migrate_plain_secrets(settings_service, vault)
     settings = settings_service.get()
 
     media_server = MediaServer()
@@ -145,7 +149,7 @@ def main() -> None:
         memory=memory,
         settings=settings_service,
         work_dir=config.CLAUDE_WORK_DIR,
-        integrations=KiraIntegrations(mcp_server, tool_service, settings_service),
+        integrations=KiraIntegrations(mcp_server, tool_service, settings_service, vault),
     )
     chat.set_listener(lambda event: island.emit("chat", event))
     tool_service.set_listener(chat.record_action)
@@ -178,7 +182,7 @@ def main() -> None:
         system=system,
         startup=StartupService(Path(sys.executable) if config.IS_FROZEN else None),
         assistant=Assistant(
-            chat=chat, memory=memory, tools=tool_service, reminders=reminders, clipboard=clipboard, browser=browser,
+            chat=chat, memory=memory, tools=tool_service, reminders=reminders, clipboard=clipboard, browser=browser, vault=vault,
             set_hotkey=set_hotkey, hotkey_active=lambda: hotkey.registered,
         ),
     )
