@@ -86,6 +86,16 @@ pichau.com.br", "tocar ciclo de karma", "youtube lofi", "google ...", "timer 10 
 **Rotinas**: `memoria/dados/rotinas.json` ("Bom dia", "Modo foco" e "Resumo da noite" de exemplo). Peça "bom dia" ou clique na
 tela Início: a KIRA executa os passos com as ferramentas.
 
+### Bandeja e notificações do Windows
+
+- **Ícone na bandeja** (`services/tray_service.py`, `pystray`): clique abre a KIRA; menu com Dormir, Acordar, Configurações e
+  Sair. Roda numa thread "daemon", então nunca segura o app aberto.
+- **Notificações do Windows** (`utils/toast.py` + `services/notification_service.py`): além da pílula, no modo **Automático** só
+  quando ela pode passar batido (jogo/vídeo/apresentação em tela cheia, via `SHQueryUserNotificationState`, ou a ilha
+  minimizada); também **Sempre** ou **Nunca**. Lembretes vêm com **Adiar 5 min**, **Concluir** e **Abrir**, que agem direto
+  (e somem da ilha); rotinas e heartbeat que a KIRA rodou sozinha também avisam. Sem instalador, a KIRA registra o nome e o
+  ícone em `HKCU\Software\Classes\AppUserModelId\KIRA.Assistente` ao abrir.
+
 ### Agendamentos (a KIRA faz coisas sem você pedir)
 
 `services/scheduler_service.py`, configurável em Configurações → **Rotinas e agendamentos**:

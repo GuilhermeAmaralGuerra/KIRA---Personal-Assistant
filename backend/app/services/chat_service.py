@@ -541,6 +541,8 @@ class ChatService:
             data["messages"] = [*data["messages"], *([quiet_marker] if quiet_marker else []), live][-MAX_STORED_MESSAGES:]
             self._write(data)
         event: dict[str, Any] = {"type": "done", "message": live, "reconnect": bool(outcome.get("reconnect"))}
+        if turn is not None:
+            event["label"] = turn.label  # "Rotina: Bom dia" (para a notificação do Windows)
         if quiet_marker:
             event["user"] = quiet_marker
         self._emit(event)

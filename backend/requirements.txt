@@ -13,3 +13,7 @@ comtypes>=1.4
 pillow>=10.0                        # print da tela e imagens para o Claude
 pypdf>=5.0                          # ler PDFs
 websocket-client>=1.8               # navegador da KIRA (Edge via DevTools Protocol)
+# Bandeja e notificações do Windows
+pystray>=0.19.5                     # ícone perto do relógio (usa o Pillow)
+winrt-Windows.UI.Notifications>=3.0 # notificações nativas com botões
+winrt-Windows.Data.Xml.Dom>=3.0

@@ -206,3 +206,34 @@ def high_resolution_timer() -> Iterator[None]:
         yield
     finally:
         winmm.timeEndPeriod(1)
+
+
+# ---- notificações: o usuário está em tela cheia? a ilha está escondida? -----------------------
+
+# SHQueryUserNotificationState (QUERY_USER_NOTIFICATION_STATE)
+QUNS_NOT_PRESENT = 1  # tela bloqueada / outro usuário
+QUNS_BUSY = 2  # app em tela cheia
+QUNS_RUNNING_D3D_FULL_SCREEN = 3  # jogo em tela cheia exclusiva
+QUNS_PRESENTATION_MODE = 4
+QUNS_ACCEPTS_NOTIFICATIONS = 5
+QUNS_QUIET_TIME = 6
+QUNS_APP = 7
+FULLSCREEN_STATES = (QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN, QUNS_PRESENTATION_MODE)
+
+
+def user_notification_state() -> int:
+    """O que o usuário está fazendo, segundo o Windows (QUNS_*); 0 se não der para saber."""
+    state = ctypes.c_int(0)
+    try:
+        if ctypes.windll.shell32.SHQueryUserNotificationState(ctypes.byref(state)) != 0:
+            return 0
+    except OSError:
+        return 0
+    return state.value
+
+
+def is_window_hidden(hwnd: int) -> bool:
+    """A janela não aparece (escondida ou minimizada)?"""
+    if not hwnd:
+        return True
+    return not user32.IsWindowVisible(hwnd) or bool(user32.IsIconic(hwnd))

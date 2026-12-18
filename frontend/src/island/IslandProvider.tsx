@@ -221,11 +221,17 @@ export function IslandProvider({ children }: { children: ReactNode }) {
   // Atalho global (Ctrl+Alt+K, vindo do Python) abre a paleta.
   useEffect(
     () =>
-      onChannel<{ action: string }>('command', (event) => {
+      onChannel<{ action: string; menu?: MenuId | null }>('command', (event) => {
         if (event.action === 'palette') openPalette();
-        else if (event.action === 'sleep') sleep('manual'); // "dormir" pela paleta, comando rápido ou chat
+        else if (event.action === 'sleep') sleep('manual'); // "dormir" pela paleta, comando rápido, chat ou bandeja
+        else if (event.action === 'wake') wake('peek'); // bandeja → Acordar
+        else if (event.action === 'open') {
+          // Bandeja ou botão "Abrir" da notificação do Windows: acorda e abre (um menu, se vier).
+          wake('peek');
+          if (event.menu && MENUS.some((item) => item.id === event.menu)) openMenu(event.menu);
+        }
       }),
-    [openPalette, sleep],
+    [openPalette, sleep, wake, openMenu],
   );
 
   // Lembretes: os que já dispararam (ex.: com o app fechado) e os que disparam agora.
@@ -240,8 +246,10 @@ export function IslandProvider({ children }: { children: ReactNode }) {
       .remindersList()
       .then((items) => items.filter((r) => r.status === 'fired').forEach(showAlert))
       .catch(() => undefined);
-    return onChannel<{ kind: string; reminder: Reminder }>('notify', (event) => {
-      if (event.kind === 'reminder') showAlert(event.reminder);
+    return onChannel<{ kind: string; reminder?: Reminder; id?: string }>('notify', (event) => {
+      if (event.kind === 'reminder' && event.reminder) showAlert(event.reminder);
+      // Resolvido pelo botão da notificação do Windows: some da ilha também.
+      else if (event.kind === 'reminder_resolved') setAlerts((current) => current.filter((r) => r.id !== event.id));
     });
   }, [showAlert]);
 

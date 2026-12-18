@@ -206,6 +206,10 @@ class Island:
         data = json.dumps(payload, ensure_ascii=False)
         self._window.evaluate_js(f"window.__kira && window.__kira.onEvent({json.dumps(channel)}, {data})")
 
+    def is_hidden(self) -> bool:
+        """A ilha não está aparecendo (minimizada/escondida)? Aí os avisos vão também para o Windows."""
+        return self._running and win32.is_window_hidden(self._hwnd)
+
     def bring_to_front(self) -> None:
         """Traz a KIRA para o primeiro plano (ex.: atalho global), para já poder digitar."""
         if not self._hwnd:

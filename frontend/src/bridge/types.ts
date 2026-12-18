@@ -47,6 +47,12 @@ export interface Settings {
     heartbeat_enabled: boolean;
     heartbeat_minutes: number;
   };
+  notifications: {
+    /** Notificação do Windows além da pílula: "auto" = com tela cheia ou a ilha escondida. */
+    windows: 'auto' | 'always' | 'never';
+    /** Ícone na bandeja (perto do relógio). */
+    tray: boolean;
+  };
   music: {
     folder: string;
     volume: number;
