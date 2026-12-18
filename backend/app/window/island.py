@@ -117,6 +117,9 @@ class Island:
         self._hovering = False
         self._running = False
         self._display_listener: Callable[[str], None] | None = None
+        self._mode_lock = threading.Lock()
+        self._mode_sequence = 0
+        self._on_top_applied = always_on_top  # o que a janela nasceu tendo (on_top do create_window)
 
     # ---- ciclo de vida -------------------------------------------------------
 
@@ -149,14 +152,21 @@ class Island:
 
     # ---- comandos vindos do frontend ----------------------------------------
 
-    def set_mode(self, mode: str) -> None:
+    def set_mode(self, mode: str, sequence: int | None = None) -> None:
+        """Muda o modo da janela. `sequence` (crescente, vem do frontend) descarta pedidos atrasados:
+        o pywebview atende cada chamada numa thread, então "peek" pode chegar depois de "fullscreen"."""
         new_mode = IslandMode(mode)
-        if self._mode == IslandMode.SLEEP and new_mode != IslandMode.SLEEP:
-            self._adopt_current_screen()  # acordou: fica na tela para onde foi arrastada
-        self._mode = new_mode
-        win32.set_rounded_corners(self._hwnd, self._mode != IslandMode.FULLSCREEN)
-        self._apply_on_top()
-        self._animate_to(self._target_rect(self._mode))
+        with self._mode_lock:
+            if sequence is not None:
+                if sequence <= self._mode_sequence:
+                    return
+                self._mode_sequence = sequence
+            if self._mode == IslandMode.SLEEP and new_mode != IslandMode.SLEEP:
+                self._adopt_current_screen()  # acordou: fica na tela para onde foi arrastada
+            self._mode = new_mode
+            win32.set_rounded_corners(self._hwnd, self._mode != IslandMode.FULLSCREEN)
+            self._apply_on_top()
+            self._animate_to(self._target_rect(self._mode))
 
     def set_always_on_top(self, enabled: bool) -> None:
         self._always_on_top = enabled
@@ -234,10 +244,14 @@ class Island:
 
     def _apply_on_top(self) -> None:
         """Em tela cheia a KIRA vira uma janela comum: se ficasse "sempre visível", tudo o que
-        o usuário abrisse pela barra de tarefas ficaria escondido atrás dela."""
+        o usuário abrisse pela barra de tarefas ficaria escondido atrás dela.
+
+        Vai direto no Windows (sem esperar a janela): o `window.on_top` do pywebview, chamado
+        junto com uma animação, travava a janela no tamanho antigo."""
         on_top = self._always_on_top and self._mode != IslandMode.FULLSCREEN
-        if self._window and self._window.on_top != on_top:
-            self._window.on_top = on_top
+        if self._hwnd and on_top != self._on_top_applied:
+            win32.set_topmost(self._hwnd, on_top)
+            self._on_top_applied = on_top
 
     def _on_started(self) -> None:
         self._hwnd = self._wait_for_handle()

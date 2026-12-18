@@ -84,6 +84,8 @@ export function IslandProvider({ children }: { children: ReactNode }) {
   const collapseTimer = useRef<number>();
   const lastActivity = useRef(Date.now());
   const reason = useRef<SleepReason | null>(null);
+  // Cada troca de modo leva um número crescente: o Python descarta pedidos que chegarem fora de ordem.
+  const modeSequence = useRef(0);
   const markActivity = useCallback(() => {
     lastActivity.current = Date.now();
   }, []);
@@ -93,7 +95,8 @@ export function IslandProvider({ children }: { children: ReactNode }) {
   live.current = { mode, pinned, settings, alerts, paletteOpen };
 
   useEffect(() => {
-    void bridge.setMode(mode).catch(() => undefined);
+    modeSequence.current += 1;
+    void bridge.setMode(mode, modeSequence.current).catch(() => undefined);
     lastActivity.current = Date.now(); // abrir, recolher ou acordar conta como uso
     if (mode !== 'sleep') reason.current = null;
   }, [mode]);
