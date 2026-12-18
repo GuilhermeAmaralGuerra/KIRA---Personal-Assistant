@@ -39,6 +39,14 @@ export interface Settings {
     /** Acorda só de passar o mouse (senão, só com clique ou Ctrl+Alt+K). */
     wake_on_hover: boolean;
   };
+  /** Rotinas no horário (agenda em dados/rotinas.json) e verificação periódica (heartbeat). */
+  schedule: {
+    enabled: boolean;
+    /** PC desligado no horário: roda uma vez ao abrir se passou no máximo isto (0 = só na hora). */
+    catchup_hours: number;
+    heartbeat_enabled: boolean;
+    heartbeat_minutes: number;
+  };
   music: {
     folder: string;
     volume: number;
@@ -288,6 +296,8 @@ export interface ChatMessage {
   attachments?: { name: string; path: string }[];
   memory_changed?: boolean;
   current_activity?: string | null;
+  /** Rodada que a KIRA começou sozinha: rotina no horário ou verificação periódica. */
+  origin?: 'schedule' | 'heartbeat';
 }
 
 export interface ChatState {
@@ -304,7 +314,10 @@ export type ChatEvent =
   | { type: 'activity'; label: string | null }
   | { type: 'usage'; rate_limit: RateLimit }
   | { type: 'action'; action: ChatAction; standalone: boolean }
-  | { type: 'done'; message: ChatMessage; reconnect: boolean };
+  /** A KIRA começou uma rodada sozinha (rotina agendada): a linha "Rotina: ..." e a resposta ao vivo. */
+  | { type: 'turn_start'; user: ChatMessage; assistant: ChatMessage }
+  /** `user`: linha da verificação periódica que teve algo a dizer; `discarded`: ela não tinha nada (some). */
+  | { type: 'done'; message: ChatMessage; reconnect: boolean; user?: ChatMessage; discarded?: boolean };
 
 export interface ConversationSummary {
   id: string;
@@ -321,7 +334,16 @@ export interface Reminder {
   created_at: string;
   status: 'pending' | 'fired' | 'done' | 'cancelled';
   late?: boolean;
+  /** Repetição (só no próximo da série). */
+  repeat?: ReminderRepeat;
+  /** "todo dia", "dias úteis", "seg, qua", "todo mês" ("" = não repete). */
+  repeat_label?: string;
+  /** Este aviso faz parte de uma série (o próximo já está marcado). */
+  repeated?: boolean;
 }
+
+/** 1 = segunda ... 7 = domingo. */
+export type ReminderRepeat = { every: 'day' } | { every: 'month' } | { every: 'week'; days: number[] };
 
 export interface ToolInfo {
   name: string;
@@ -364,9 +386,19 @@ export interface QuickResult {
   text: string;
 }
 
+/** Horário de uma rotina (dados/rotinas.json → "agenda"). dias: 1 = segunda ... 7 = domingo. */
+export interface RoutineAgenda {
+  hora: string;
+  dias: number[];
+  ativa: boolean;
+}
+
 export interface Routine {
   nome: string;
   passos: number;
+  agenda: RoutineAgenda | null;
+  /** Próxima vez que roda sozinha (ISO), se tiver horário ligado. */
+  proxima?: string | null;
 }
 
 /* ---- Memória da KIRA -------------------------------------------------------------------- */

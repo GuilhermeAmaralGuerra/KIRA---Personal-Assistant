@@ -2,6 +2,7 @@
 
 import logging
 import sys
+from datetime import datetime
 from pathlib import Path
 
 from app import config
@@ -17,6 +18,7 @@ from app.services.music_service import MusicService
 from app.services.notes_service import NotesService
 from app.services.now_playing_service import NowPlayingService
 from app.services.reminder_service import ReminderService
+from app.services.scheduler_service import SchedulerService, build_day_context
 from app.services.settings_service import SettingsService
 from app.services.startup_service import StartupService
 from app.services.storage_service import StorageService
@@ -153,6 +155,17 @@ def main() -> None:
     )
     chat.set_listener(lambda event: island.emit("chat", event))
     tool_service.set_listener(chat.record_action)
+
+    # Agendamentos: rotinas no horário (com execuções perdidas) e heartbeat. A KIRA começa a rodada sozinha.
+    scheduler = SchedulerService(
+        memory,
+        settings_service,
+        JsonStore(config.SCHEDULE_STATE_FILE, dict),
+        run=lambda turn, wait: chat.run_automatic(turn, wait=wait),
+        day_context=lambda: build_day_context(
+            chat.conversations(), tool_service.recent_log(300), datetime.now().date().isoformat()
+        ),
+    )
     reminders.set_notifier(lambda reminder: island.emit("notify", {"kind": "reminder", "reminder": reminder}))
 
     def on_hotkey() -> None:
@@ -182,12 +195,13 @@ def main() -> None:
         system=system,
         startup=StartupService(Path(sys.executable) if config.IS_FROZEN else None),
         assistant=Assistant(
-            chat=chat, memory=memory, tools=tool_service, reminders=reminders, clipboard=clipboard, browser=browser, vault=vault,
+            chat=chat, memory=memory, tools=tool_service, reminders=reminders, clipboard=clipboard, browser=browser, vault=vault, scheduler=scheduler,
             set_hotkey=set_hotkey, hotkey_active=lambda: hotkey.registered,
         ),
     )
     reminders.start()
     clipboard.start()
+    scheduler.start()
 
     island.create(js_api=api)
     island.run(debug=bool(config.DEV_SERVER_URL))
@@ -197,6 +211,7 @@ def main() -> None:
     chat.stop()
     hotkey.stop()
     reminders.stop()
+    scheduler.stop()
     clipboard.stop()
     browser.shutdown()
     mcp_server.stop()

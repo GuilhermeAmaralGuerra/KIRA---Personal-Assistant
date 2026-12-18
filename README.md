@@ -83,8 +83,24 @@ aleatória, **token secreto por abertura** e bloqueio de Host/Origin externos. S
 pichau.com.br", "tocar ciclo de karma", "youtube lofi", "google ...", "timer 10 min café", "nota: ...", "bloquear o pc",
 "status", "dormir"... rodam **na hora, sem passar pelo Claude** (não gastam o plano), pela paleta ou pela resposta rápida da expandida.
 
-**Rotinas**: `memoria/dados/rotinas.json` ("Bom dia", "Modo foco" de exemplo). Peça "bom dia" ou clique na tela Início: a
-KIRA executa os passos com as ferramentas.
+**Rotinas**: `memoria/dados/rotinas.json` ("Bom dia", "Modo foco" e "Resumo da noite" de exemplo). Peça "bom dia" ou clique na
+tela Início: a KIRA executa os passos com as ferramentas.
+
+### Agendamentos (a KIRA faz coisas sem você pedir)
+
+`services/scheduler_service.py`, configurável em Configurações → **Rotinas e agendamentos**:
+
+- **Rotinas no horário**: uma rotina com `"agenda": {"hora": "08:00", "dias": [1,2,3,4,5], "ativa": true}` (1 = segunda) roda
+  sozinha. Na conversa aparece a linha "Rotina: Bom dia" e a resposta (`ChatService.run_automatic`); se a KIRA estiver
+  respondendo, a rotina espera na fila. O **Resumo da noite** (22h, ativo por padrão) resume o dia com as conversas e ações de
+  hoje, lista os lembretes de amanhã e escreve no `diario/`. Horário novo ou alterado não roda o que "já passou".
+- **Execuções perdidas**: com o PC desligado no horário, ao abrir ela roda **uma vez** se passou no máximo X horas (padrão 2 h;
+  0 = só na hora). Nunca roda várias acumuladas. O que já rodou fica em `agendamentos.json` na pasta de dados.
+- **Heartbeat** (desligado por padrão, porque gasta o plano): a cada N minutos a KIRA confere `dados/heartbeat.md` e só aparece se
+  tiver algo a dizer; a resposta "NADA" não deixa rastro. Não roda no horário de dormir.
+- **Lembretes que se repetem**: todo dia, dias úteis, toda semana ou todo mês (menu Notas → Lembretes ou "todo dia útil às 9h,
+  beber água" no chat). Ao disparar, o próximo já fica marcado; com o PC desligado por dias, dispara uma vez e segue do próximo.
+  Na hora do aviso: adiar 5 min, 15 min ou 1 h.
 
 **Conectores MCP** (agenda, e-mail, Notion...): cole servidores MCP em Configurações (formato do Claude Code). A KIRA passa a
 usá-los nas conversas. Os valores de `headers` e `env` (tokens) vão para o **Cofre do Windows** (Gerenciador de Credenciais,

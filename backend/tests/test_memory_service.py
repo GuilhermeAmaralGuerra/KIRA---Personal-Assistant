@@ -23,8 +23,8 @@ def test_initializes_templates_without_overwriting(memory):
 
 def test_templates_json_are_valid(memory):
     data = json.loads((memory.root / "dados/rotinas.json").read_text(encoding="utf-8"))
-    assert [r["nome"] for r in data["rotinas"]] == ["Bom dia", "Modo foco"]
-    assert [r["nome"] for r in memory.routines()] == ["Bom dia", "Modo foco"]
+    assert [r["nome"] for r in data["rotinas"]] == ["Bom dia", "Modo foco", "Resumo da noite"]
+    assert [r["nome"] for r in memory.routines()] == ["Bom dia", "Modo foco", "Resumo da noite"]
 
 
 def test_write_and_read_markdown(memory):
@@ -95,7 +95,7 @@ def test_upgrades_untouched_legacy_templates_only(tmp_path):
     service = MemoryService(root)
     service.ensure_initialized()
 
-    assert [r["nome"] for r in service.routines()] == ["Bom dia", "Modo foco"]  # modelo antigo intocado: atualizado
+    assert [r["nome"] for r in service.routines()] == ["Bom dia", "Modo foco", "Resumo da noite"]  # modelo antigo intocado: atualizado
     assert "comprar pão" in (root / "dados" / "lembretes.json").read_text(encoding="utf-8")
     index = (root / INDEX_FILE).read_text(encoding="utf-8")
     assert "lembretes.json" not in index and "- outra linha" in index

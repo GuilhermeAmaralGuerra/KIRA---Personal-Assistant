@@ -8,6 +8,7 @@ O usuário também vê, edita e apaga tudo pelo menu "Memória".
 """
 
 import json
+import re
 import shutil
 import unicodedata
 from datetime import datetime
@@ -17,8 +18,22 @@ from typing import Any
 INDEX_FILE = "MEMORIA.md"
 
 # Rotinas: o usuário pede "bom dia" / "modo foco" e a KIRA executa os passos com as ferramentas.
+NIGHT_SUMMARY_ROUTINE = {
+    "nome": "Resumo da noite",
+    "gatilhos": ["resumo do dia", "resumo da noite"],
+    "agenda": {"hora": "22:00", "dias": [1, 2, 3, 4, 5, 6, 7], "ativa": True},
+    "passos": [
+        "Resumir em poucas linhas o que aconteceu hoje (use o 'Contexto de hoje' que vem na mensagem e o que você sabe desta conversa)",
+        "Listar os lembretes de amanhã (lembretes_listar)",
+        "Escrever 1 a 3 linhas no diario/AAAA-MM-DD.md de hoje com o que foi relevante (crie o arquivo se não existir)",
+    ],
+}
+
 ROUTINES_TEMPLATE = {
-    "_formato": "Lista de rotinas: {nome, gatilhos[] (frases que ativam), passos[] (em português, a KIRA executa com as ferramentas)}",
+    "_formato": (
+        "Lista de rotinas: {nome, gatilhos[] (frases que ativam), passos[] (em português, a KIRA executa com as ferramentas), "
+        "agenda (opcional: {hora: 'HH:MM', dias: [1..7] (1=segunda, 7=domingo), ativa: true} para rodar sozinha no horário)}"
+    ),
     "rotinas": [
         {
             "nome": "Bom dia",
@@ -39,13 +54,26 @@ ROUTINES_TEMPLATE = {
                 "Tocar uma música calma para concentração no YouTube Music",
             ],
         },
+        NIGHT_SUMMARY_ROUTINE,
     ],
 }
+
+HEARTBEAT_FILE = "dados/heartbeat.md"
+HEARTBEAT_TEMPLATE = """# Checklist do heartbeat
+
+Quando a verificação periódica está ligada (Configurações → Rotinas e agendamentos), a KIRA lê esta
+lista de tempos em tempos e só avisa se algo precisar da sua atenção agora. Edite à vontade.
+
+- Algum lembrete importante nas próximas 2 horas?
+- Algo que eu pedi para acompanhar hoje (veja o diário de hoje) e que ainda não foi feito?
+"""
 ALLOWED_SUFFIXES = (".md", ".json")
 MAX_FILE_BYTES = 64 * 1024
 MAX_FILES_LISTED = 500
 INDEX_PROMPT_LIMIT = 6000
 PREVIEW_LENGTH = 140
+MAX_ROUTINES = 12
+_CLOCK_TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 # Busca na memória.
 MIN_SEARCH_LENGTH = 2
 MAX_SEARCH_TERMS = 8
@@ -74,6 +102,7 @@ TEMPLATES: dict[str, str] = {
     "preferencias.md": "# Preferências\n\n(nada ainda)\n",
     "pessoas.md": "# Pessoas\n\n(nada ainda)\n",
     "dados/rotinas.json": json.dumps(ROUTINES_TEMPLATE, ensure_ascii=False, indent=2) + "\n",
+    HEARTBEAT_FILE: HEARTBEAT_TEMPLATE,
 }
 
 # Arquivos-modelo antigos: se continuarem exatamente iguais ao modelo, são atualizados.
@@ -117,18 +146,58 @@ class MemoryService:
                 path.write_text(content, encoding="utf-8")
 
     def routines(self) -> list[dict[str, Any]]:
-        """Rotinas de dados/rotinas.json (para os atalhos da tela inicial)."""
+        """Rotinas de dados/rotinas.json (atalhos da tela inicial e horários): nome, nº de passos e agenda."""
+        items = (self._read_routines() or {}).get("rotinas")
+        return [
+            {"nome": str(r["nome"])[:60], "passos": len(r.get("passos") or []), "agenda": normalize_agenda(r.get("agenda"))}
+            for r in (items if isinstance(items, list) else [])
+            if isinstance(r, dict) and isinstance(r.get("nome"), str) and r["nome"].strip()
+        ][:MAX_ROUTINES]
+
+    def set_routine_schedule(self, name: str, agenda: dict[str, Any] | None) -> list[dict[str, Any]]:
+        """Liga, muda ou tira o horário de uma rotina (o resto do arquivo fica como está)."""
+        data = self._read_routines()
+        if data is None:
+            raise ValueError("O arquivo dados/rotinas.json está com erro. Corrija no menu Memória.")
+        routine = next(
+            (r for r in data.get("rotinas") or [] if isinstance(r, dict) and str(r.get("nome", "")).strip() == (name or "").strip()),
+            None,
+        )
+        if routine is None:
+            raise ValueError("Rotina não encontrada.")
+        if agenda is None:
+            routine.pop("agenda", None)
+        else:
+            clean = normalize_agenda(agenda)
+            if clean is None:
+                raise ValueError("Horário inválido: use HH:MM e pelo menos um dia da semana.")
+            routine["agenda"] = clean
+        self._write_routines(data)
+        return self.routines()
+
+    def add_routine_if_missing(self, routine: dict[str, Any]) -> bool:
+        """Acrescenta uma rotina padrão nova (ex.: Resumo da noite) para quem já tinha o arquivo."""
+        data = self._read_routines()
+        if data is None:
+            return False
+        items = data.setdefault("rotinas", [])
+        if not isinstance(items, list) or any(isinstance(r, dict) and r.get("nome") == routine["nome"] for r in items):
+            return False
+        items.append(json.loads(json.dumps(routine)))
+        self._write_routines(data)
+        return True
+
+    def _read_routines(self) -> dict[str, Any] | None:
         self.ensure_initialized()
         try:
             data = json.loads((self._root / "dados" / "rotinas.json").read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
-            return []
-        items = data.get("rotinas") if isinstance(data, dict) else None
-        return [
-            {"nome": str(r["nome"])[:60], "passos": len(r.get("passos") or [])}
-            for r in (items or [])
-            if isinstance(r, dict) and isinstance(r.get("nome"), str) and r["nome"].strip()
-        ][:12]
+            return None
+        return data if isinstance(data, dict) else None
+
+    def _write_routines(self, data: dict[str, Any]) -> None:
+        path = self._root / "dados" / "rotinas.json"
+        path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     def _upgrade_legacy_templates(self) -> None:
         """Atualiza modelos antigos que o usuário/KIRA nunca alteraram (sem tocar no que mudou)."""
@@ -321,6 +390,22 @@ class MemoryService:
                 info["valid"] = False
         info["preview"] = _preview(text)
         return info
+
+
+def normalize_agenda(agenda: Any) -> dict[str, Any] | None:
+    """{hora: 'HH:MM', dias: [1..7], ativa: bool} válido, ou None (sem horário / inválido)."""
+    if not isinstance(agenda, dict):
+        return None
+    hour = str(agenda.get("hora") or "").strip()
+    if not _CLOCK_TIME.match(hour):
+        return None
+    raw_days = agenda.get("dias", list(range(1, 8)))
+    if not isinstance(raw_days, list):
+        return None
+    days = sorted({int(d) for d in raw_days if isinstance(d, (int, float)) and not isinstance(d, bool) and 1 <= int(d) <= 7})
+    if not days:
+        return None
+    return {"hora": hour, "dias": days, "ativa": agenda.get("ativa", True) is not False}
 
 
 def fold(text: str) -> str:

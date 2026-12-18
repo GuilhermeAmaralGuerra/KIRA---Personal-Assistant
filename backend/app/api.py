@@ -22,6 +22,7 @@ from app.services.music_service import MusicService
 from app.services.notes_service import NotesService
 from app.services.now_playing_service import NowPlayingService
 from app.services.reminder_service import ReminderService, parse_when
+from app.services.scheduler_service import SchedulerService
 from app.services.settings_service import SettingsService
 from app.services.startup_service import StartupService
 from app.services.storage_service import StorageService
@@ -47,6 +48,7 @@ class Assistant:
     clipboard: ClipboardService
     browser: BrowserService
     vault: Vault  # cofre do Windows (tokens dos conectores e, depois, Telegram, Google...)
+    scheduler: SchedulerService  # rotinas no horário e heartbeat
     set_hotkey: Callable[[bool], bool]  # liga/desliga o atalho global; devolve se está ativo
     hotkey_active: Callable[[], bool]
 
@@ -276,8 +278,8 @@ class Api:
     def reminders_list(self) -> dict[str, Any]:
         return self._handle(self._assistant.reminders.list_all)
 
-    def reminder_create(self, text: str, when: str) -> dict[str, Any]:
-        return self._handle(lambda: self._assistant.reminders.create(text, when=parse_when(when)))
+    def reminder_create(self, text: str, when: str, repeat: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self._handle(lambda: self._assistant.reminders.create(text, when=parse_when(when), repeat=repeat or None))
 
     def reminder_cancel(self, reminder_id: str) -> dict[str, Any]:
         return self._handle(lambda: self._assistant.reminders.cancel(reminder_id))
@@ -291,7 +293,20 @@ class Api:
     # ---- rotinas, navegador, área de transferência ---------------------------------------------
 
     def routines(self) -> dict[str, Any]:
-        return self._handle(self._memory.routines)
+        """Rotinas (atalhos e horários), com a próxima vez de cada uma que roda sozinha."""
+        def load() -> list[dict[str, Any]]:
+            upcoming = self._assistant.scheduler.next_runs()
+            return [{**routine, "proxima": upcoming.get(routine["nome"])} for routine in self._memory.routines()]
+
+        return self._handle(load)
+
+    def routine_schedule(self, name: str, agenda: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Liga/muda/tira o horário de uma rotina (Configurações → Rotinas e agendamentos)."""
+        def update() -> list[dict[str, Any]]:
+            self._memory.set_routine_schedule(str(name or ""), agenda if isinstance(agenda, dict) else None)
+            return self.routines()["data"]
+
+        return self._handle(update)
 
     def browser_status(self) -> dict[str, Any]:
         return self._handle(self._assistant.browser.status)

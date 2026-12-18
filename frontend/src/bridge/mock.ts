@@ -2,12 +2,15 @@
 import type { BridgeResponse } from './api';
 import { normalize } from '../island/normalize';
 import { emitLocal } from './events';
-import type { ChatMessage, ChatState, MemoryFileContent, Note, Reminder, Settings, SettingsPatch } from './types';
+import type {
+  ChatMessage, ChatState, MemoryFileContent, Note, Reminder, ReminderRepeat, Routine, RoutineAgenda, Settings, SettingsPatch,
+} from './types';
 
 let settings: Settings = {
   user: { name: 'Visitante', accent: '#7c5cff', theme: 'dark', collapsed_display: 'clock', show_seconds: false, sounds: true, onboarded: false },
   assistant: { auto_collapse: true, collapse_delay_ms: 1200, always_on_top: true, start_with_windows: false, global_hotkey: true, display: '' },
   sleep: { idle_enabled: true, idle_minutes: 15, schedule_enabled: false, start: '23:00', end: '07:00', wake_on_hover: false },
+  schedule: { enabled: true, catchup_hours: 2, heartbeat_enabled: false, heartbeat_minutes: 60 },
   music: { folder: 'C:\\Users\\voce\\Music', volume: 0.7, shuffle: false, repeat: 'off' },
   ai: {
     model: 'default', effort: 'default', memory_enabled: true, privacy_acknowledged: false,
@@ -16,6 +19,11 @@ let settings: Settings = {
   },
 };
 let notes: Note[] = [];
+let routines: Routine[] = [
+  { nome: 'Bom dia', passos: 4, agenda: null },
+  { nome: 'Modo foco', passos: 3, agenda: null },
+  { nome: 'Resumo da noite', passos: 3, agenda: { hora: '22:00', dias: [1, 2, 3, 4, 5, 6, 7], ativa: true } },
+];
 let mockLoginOpen = false;
 
 const nowIso = () => new Date().toISOString();
@@ -147,15 +155,24 @@ const handlers: Record<string, (...args: unknown[]) => unknown> = {
     return { description: found.description, summary: 'simulado', text: 'ok' };
   },
   reminders_list: () => reminders.filter((r) => r.status === 'pending' || r.status === 'fired'),
-  reminder_create: (text, when) => {
-    const reminder: Reminder = { id: crypto.randomUUID().slice(0, 8), text: String(text), kind: 'lembrete', due: String(when), created_at: nowIso(), status: 'pending' };
+  reminder_create: (text, when, repeat) => {
+    const labels: Record<string, string> = { day: 'todo dia', month: 'todo mês', week: 'toda semana' };
+    const every = (repeat as ReminderRepeat | null)?.every;
+    const reminder: Reminder = {
+      id: crypto.randomUUID().slice(0, 8), text: String(text), kind: 'lembrete', due: String(when), created_at: nowIso(), status: 'pending',
+      repeat: (repeat as ReminderRepeat | null) ?? undefined, repeat_label: every ? labels[every] : '',
+    };
     reminders = [...reminders, reminder];
     return reminder;
   },
   reminder_cancel: (id) => (reminders = reminders.map((r) => (r.id === id ? { ...r, status: 'cancelled' } : r))).find((r) => r.id === id),
   reminder_dismiss: (id) => (reminders = reminders.map((r) => (r.id === id ? { ...r, status: 'done' } : r))).find((r) => r.id === id),
   reminder_snooze: (id) => reminders.find((r) => r.id === id),
-  routines: () => [{ nome: 'Bom dia', passos: 4 }, { nome: 'Modo foco', passos: 3 }],
+  routines: () => routines,
+  routine_schedule: (name, agenda) => {
+    routines = routines.map((r) => (r.nome === name ? { ...r, agenda: (agenda as RoutineAgenda | null) ?? null } : r));
+    return routines;
+  },
   browser_status: () => ({ available: true, browser: 'msedge', running: false, login_open: mockLoginOpen, profile_dir: '(navegador)/.kira/navegador' }),
   browser_close: () => null,
   browser_clear: () => {

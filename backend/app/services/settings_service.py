@@ -57,6 +57,17 @@ def default_settings(music_folder: str) -> dict[str, Any]:
             # Acorda só de passar o mouse. Desligado (padrão): só com clique ou Ctrl+Alt+K, e dá para arrastá-la.
             "wake_on_hover": False,
         },
+        # Rotinas com horário (dados/rotinas.json → "agenda") e verificação periódica (heartbeat).
+        "schedule": {
+            # Rotinas rodam sozinhas no horário marcado.
+            "enabled": True,
+            # PC desligado no horário: ao abrir, roda uma vez se passou no máximo isto (0 = só na hora).
+            "catchup_hours": 2,
+            # Heartbeat: de tempos em tempos a KIRA confere dados/heartbeat.md e só avisa se houver algo.
+            # Desligado por padrão porque cada verificação usa o limite do plano.
+            "heartbeat_enabled": False,
+            "heartbeat_minutes": 60,
+        },
         "music": {
             "folder": music_folder,
             "volume": 0.7,
@@ -128,6 +139,10 @@ class SettingsService:
         assistant["display"] = assistant["display"].strip()
         if not _DISPLAY_DEVICE.match(assistant["display"]):
             assistant["display"] = ""
+
+        schedule = settings["schedule"]
+        schedule["catchup_hours"] = _clamp(int(schedule["catchup_hours"]), 0, 24)
+        schedule["heartbeat_minutes"] = _clamp(int(schedule["heartbeat_minutes"]), 15, 720)
 
         music["volume"] = round(_clamp(float(music["volume"]), 0.0, 1.0), 2)
         if music["repeat"] not in REPEAT_MODES:
