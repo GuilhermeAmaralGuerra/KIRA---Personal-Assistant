@@ -102,6 +102,8 @@ const handlers: Record<string, (...args: unknown[]) => unknown> = {
     },
   }),
   update_settings: (patch) => (settings = merge(settings, patch as SettingsPatch)),
+  diagnostics_copy: () => ({ text: 'Diagnóstico da KIRA (simulado)', lines: 1 }),
+  logs_open_folder: () => null,
   get_claude_status: () => ({
     installed: true,
     version: 'simulado',

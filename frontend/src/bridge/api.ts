@@ -72,6 +72,9 @@ export const bridge = {
   quitApp: () => call<null>('quit_app'),
   getDisplays: () => call<DisplayOptions>('get_displays'),
   openUrl: (url: string) => call<null>('open_url', url),
+  /** Copia para a área de transferência versões + fim do log (sem segredos), para pedir suporte. */
+  diagnosticsCopy: () => call<{ text: string; lines: number }>('diagnostics_copy'),
+  logsOpenFolder: () => call<null>('logs_open_folder'),
 
   getClaudeStatus: (refresh = false) => call<ClaudeStatus>('get_claude_status', refresh),
   openClaudeInstall: () => call<null>('open_claude_install'),

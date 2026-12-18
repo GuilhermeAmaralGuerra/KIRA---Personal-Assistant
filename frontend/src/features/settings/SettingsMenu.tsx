@@ -1,4 +1,4 @@
-import { FolderOpen, LogOut, Power, RefreshCw, RotateCcw } from 'lucide-react';
+import { ClipboardCopy, FolderOpen, LogOut, Power, RefreshCw, RotateCcw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { bridge, errorMessage } from '../../bridge/api';
@@ -65,6 +65,15 @@ export function SettingsMenu() {
   const [confirmReset, setConfirmReset] = useState(false);
 
   useEffect(() => setDelay(assistant.collapse_delay_ms), [assistant.collapse_delay_ms]);
+
+  const copyDiagnostics = async () => {
+    try {
+      await bridge.diagnosticsCopy();
+      notify.info('Diagnóstico copiado. É só colar (Ctrl+V) no pedido de ajuda.');
+    } catch (error) {
+      notify.error(errorMessage(error));
+    }
+  };
 
   const reset = async () => {
     try {
@@ -192,6 +201,19 @@ export function SettingsMenu() {
           <Button icon={FolderOpen} onClick={() => bridge.openPath(app.data_dir).catch((e) => notify.error(errorMessage(e)))}>
             Abrir
           </Button>
+        </SettingRow>
+        <SettingRow
+          label="Diagnóstico"
+          description="Copia a versão da KIRA, do Windows e do Claude Code e as últimas linhas do registro de erros (sem senhas nem tokens), para colar num pedido de ajuda."
+        >
+          <div className="inline-confirm">
+            <Button icon={FolderOpen} onClick={() => bridge.logsOpenFolder().catch((e) => notify.error(errorMessage(e)))} title="Abrir a pasta dos registros (logs)">
+              Logs
+            </Button>
+            <Button icon={ClipboardCopy} onClick={() => void copyDiagnostics()}>
+              Copiar diagnóstico
+            </Button>
+          </div>
         </SettingRow>
         <SettingRow label="Restaurar padrões" description="Volta todas as configurações ao original. As notas são mantidas.">
           {confirmReset ? (

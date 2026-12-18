@@ -4,6 +4,7 @@ Uma thread confere a cada segundo o que venceu e avisa a interface (a pílula da
 "brota" com o lembrete). Lembretes que venceram com o app fechado disparam ao abrir.
 """
 
+import logging
 import threading
 import uuid
 from collections.abc import Callable
@@ -11,6 +12,8 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from app.utils.json_store import JsonStore
+
+logger = logging.getLogger(__name__)
 
 MAX_TEXT = 300
 MAX_AHEAD = timedelta(days=366)
@@ -115,7 +118,7 @@ class ReminderService:
                     if self._notify:
                         self._notify(reminder)
             except Exception:  # noqa: BLE001 - a thread nunca deve morrer
-                pass
+                logger.exception("Falha ao conferir os lembretes")
 
     def _set_status(self, reminder_id: str, status: str) -> dict[str, Any]:
         with self._lock:

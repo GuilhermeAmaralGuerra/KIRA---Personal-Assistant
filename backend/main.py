@@ -24,7 +24,7 @@ from app.services.system_service import SystemService
 from app.services.tool_service import ToolService
 from app.services.tools import build_tools
 from app.services.tools.base import ToolContext
-from app.utils import system_control, win32
+from app.utils import logs, system_control, win32
 from app.utils.data_migration import choose_data_dir
 from app.utils.hotkey import GlobalHotkey
 from app.utils.json_store import JsonStore
@@ -58,13 +58,16 @@ def resolve_frontend_url() -> str:
 
 
 def main() -> None:
-    logging.basicConfig(level=logging.INFO)
     # Uma só KIRA por vez: abrir o .exe de novo não cria uma segunda janela.
     if config.IS_FROZEN and not win32.acquire_single_instance(config.SINGLE_INSTANCE_NAME):
         sys.exit(0)
     # Dados em %LOCALAPPDATA%\KIRA (trazendo os da pasta antiga "data" ao lado do .exe na 1ª vez).
     if not config.DATA_DIR_OVERRIDDEN:
         config.set_data_dir(choose_data_dir(config.LEGACY_DATA_DIR, config.DATA_DIR))
+    # Log em arquivo (logs/kira.log), com segredos escondidos; erros não tratados também vão para lá.
+    logs.setup_logging(config.LOGS_DIR)
+    logs.install_exception_hooks()
+    logging.info("KIRA %s iniciando (%s)", config.APP_VERSION, "executável" if config.IS_FROZEN else "desenvolvimento")
     logging.info("Pasta de dados: %s", config.DATA_DIR)
     win32.enable_dpi_awareness()
 
@@ -135,6 +138,7 @@ def main() -> None:
     tool_service = ToolService(build_tools(lambda: context), context, settings_service, config.ACTIONS_LOG_FILE)
     mcp_server = McpHttpServer("kira", config.APP_VERSION, tool_service.mcp_tools, tool_service.call_mcp, MCP_INSTRUCTIONS)
     mcp_server.start()
+    logs.register_secret(mcp_server.token)  # o token do servidor MCP nunca aparece no log
 
     chat = ChatService(
         store=ConversationStore(config.CONVERSATIONS_DIR, legacy_file=config.CHAT_FILE),
@@ -185,6 +189,7 @@ def main() -> None:
     island.run(debug=bool(config.DEV_SERVER_URL))
 
     # ---- encerramento ----
+    logging.info("KIRA encerrando")
     chat.stop()
     hotkey.stop()
     reminders.stop()

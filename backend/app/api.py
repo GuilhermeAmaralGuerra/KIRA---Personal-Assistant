@@ -27,7 +27,7 @@ from app.services.startup_service import StartupService
 from app.services.storage_service import StorageService
 from app.services.system_service import SystemService
 from app.services.tool_service import ToolService
-from app.utils import web, win32
+from app.utils import logs, system_control, web, win32
 from app.utils.attachments import save_attachment
 from app.utils.responses import failure, success
 from app.window.island import Island, display_options, island_sizes
@@ -118,6 +118,32 @@ class Api:
 
     def open_url(self, url: str) -> dict[str, Any]:
         return self._handle(lambda: web.open_url(url))
+
+    # ---- diagnóstico (log) ---------------------------------------------------------------
+
+    def diagnostics_copy(self) -> dict[str, Any]:
+        """Monta o diagnóstico (versões + fim do log, sem segredos) e copia para a área de transferência."""
+        def build() -> dict[str, Any]:
+            try:
+                claude = self._chat.connection()
+            except Exception:  # noqa: BLE001 - o diagnóstico sai mesmo sem o Claude Code
+                logger.exception("Falha ao consultar o Claude Code para o diagnóstico")
+                claude = None
+            text = logs.diagnostics_text(
+                config.APP_NAME, config.APP_VERSION, config.DATA_DIR, config.LOGS_DIR,
+                claude=claude, settings=self._settings.get(), frozen=config.IS_FROZEN,
+            )
+            system_control.write_clipboard_text(text)
+            return {"text": text, "lines": text.count("\n") + 1}
+
+        return self._handle(build)
+
+    def logs_open_folder(self) -> dict[str, Any]:
+        def open_folder() -> None:
+            config.LOGS_DIR.mkdir(parents=True, exist_ok=True)
+            self._files.open(str(config.LOGS_DIR))
+
+        return self._handle(open_folder)
 
     # ---- configurações ----------------------------------------------------------------
 
