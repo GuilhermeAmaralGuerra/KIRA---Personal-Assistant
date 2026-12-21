@@ -59,3 +59,54 @@ test('raio e vizinhos', () => {
   const map = neighbors(edges);
   assert.deepEqual([...map.get('pessoas.md#ana')].sort(), ['diario/2026-12-18.md', 'pessoas.md']);
 });
+
+import { placeLabels } from '../src/features/memory/graph.ts';
+import { angleTowards, createSim3, project, radius3, settle3, step3 } from '../src/features/memory/graph3d.ts';
+
+test('rótulos: o mais importante fica, o que cobriria outro some', () => {
+  const shown = placeLabels(
+    [
+      { id: 'a', x: 100, y: 100, width: 60, height: 12, priority: 1 },
+      { id: 'b', x: 110, y: 102, width: 60, height: 12, priority: 5 },
+      { id: 'c', x: 300, y: 100, width: 60, height: 12, priority: 0 },
+      { id: 'd', x: 400, y: 100, width: 40, height: 12, priority: 2 },
+    ],
+    [{ id: 'x', x: 400, y: 100, r: 10 }],
+  );
+  assert.deepEqual([...shown.keys()].sort(), ['b', 'c']);
+});
+
+test('3D: assenta sem sobrepor e o índice fica no centro', () => {
+  const sim = createSim3(nodes, edges);
+  assert.deepEqual([sim.nodes[0].x, sim.nodes[0].y, sim.nodes[0].z], [0, 0, 0]);
+  settle3(sim, 3000);
+  assert.equal(step3(sim), false);
+  for (let i = 0; i < sim.nodes.length; i += 1) {
+    for (let j = i + 1; j < sim.nodes.length; j += 1) {
+      const [a, b] = [sim.nodes[i], sim.nodes[j]];
+      assert.ok(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) > a.r + b.r);
+    }
+  }
+  assert.ok(radius3(sim.nodes) > 60);
+});
+
+test('3D: projeção em perspectiva e giro pelo caminho mais curto', () => {
+  const camera = { yaw: 0, pitch: 0, distance: 500, tx: 0, ty: 0, tz: 0 };
+  const center = project(0, 0, 0, camera, 300, 200, 500);
+  assert.deepEqual([center.x, center.y, center.scale], [300, 200, 1]);
+  const near = project(0, 0, -100, camera, 300, 200, 500);
+  const far = project(0, 0, 100, camera, 300, 200, 500);
+  assert.ok(near.scale > 1 && far.scale < 1 && near.depth < far.depth);
+  const turned = project(100, 0, 0, { ...camera, yaw: Math.PI / 2 }, 300, 200, 500);
+  assert.ok(Math.abs(turned.x - 300) < 1e-6); // girou 90°: o ponto foi para a frente/trás
+  assert.ok(Math.abs(angleTowards(3.0, -3.0, 1) - (3.0 + (2 * Math.PI - 6.0))) < 1e-9);
+});
+
+test('rótulos: se embaixo está ocupado, tenta em cima', () => {
+  const shown = placeLabels([
+    { id: 'a', x: 100, y: 120, width: 60, height: 12, priority: 10 },
+    { id: 'b', x: 100, y: 122, width: 60, height: 12, priority: 5 },
+    { id: 'b', x: 100, y: 80, width: 60, height: 12, priority: 4.5 },
+  ]);
+  assert.equal(shown.get('b').y, 80);
+});

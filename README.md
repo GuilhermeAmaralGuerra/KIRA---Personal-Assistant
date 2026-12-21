@@ -201,8 +201,12 @@ não guarda senhas, documentos ou dados bancários. O app mostra o aviso: **a KI
 - **Organização semanal**: rotina "Organizar memória" (domingo, 20:00) que junta duplicados, tira o desatualizado, resume
   diários com mais de 60 dias por mês e mantém o índice curto. Também pelo botão **Organizar agora**.
 - **Mapa** (`services/memory_insights.py` + `features/memory/graph.ts`): arquivos e assuntos (títulos `##`/`###`, rotinas) são
-  nós; links `[..](..)` e menções (nome de um assunto ou arquivo citado em outro, sem acento) são ligações. Física própria
-  (sem bibliotecas), com zoom, arrastar, destacar e clicar para abrir.
+  nós; links `[..](..)` e menções (nome de um assunto ou arquivo citado em outro, sem acento) são ligações. Dois modos (a
+  escolha fica salva): **Cérebro 3D** (`MemoryBrain.tsx` + `graph3d.ts`, canvas: rede girando no espaço com brilho por pasta,
+  impulsos de luz correndo pelas ligações, nebulosa e estrelas, "big bang" ao abrir; arrastar gira, roda aproxima, clique
+  voa até o nó e mostra as ligações, clique duplo abre; ~60 quadros/s, pausa com a aba escondida e respeita "reduzir
+  movimento") e **Simples** (SVG leve, arrastar nós). Nos dois, os rótulos não se sobrepõem (`placeLabels`). Botão para
+  expandir o mapa. Física própria, sem bibliotecas.
 - **Visão geral**: nota de 0 a 100, números (arquivos, assuntos, palavras, dias de diário, tamanho do índice) e o que vale
   arrumar: índice grande, arquivos fora do índice (botão **Arrumar** completa o índice sem IA), links quebrados, JSON com
   erro, arquivos grandes e diários antigos.

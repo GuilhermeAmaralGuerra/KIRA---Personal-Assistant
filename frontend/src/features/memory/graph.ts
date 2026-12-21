@@ -159,3 +159,54 @@ export function neighbors(edges: LayoutEdge[]): Map<string, Set<string>> {
   }
   return map;
 }
+
+export interface LabelBox {
+  id: string;
+  /** Centro do texto. */
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** Maior = escolhido primeiro (em foco, arquivos, mais perto...). */
+  priority: number;
+}
+
+export interface Blocker {
+  id: string;
+  x: number;
+  y: number;
+  r: number;
+}
+
+/**
+ * Quais rótulos cabem sem cobrir outro rótulo nem as bolinhas dos outros nós (escolha gulosa por
+ * prioridade). Um nó pode oferecer mais de uma posição (ex.: embaixo e, com prioridade menor, em
+ * cima): vale a primeira que couber. Rótulo que não cabe fica escondido até passar o mouse ou aproximar.
+ * Devolve a posição escolhida de cada nó.
+ */
+export function placeLabels(boxes: LabelBox[], blockers: Blocker[] = [], padding = 2): Map<string, LabelBox> {
+  const accepted: LabelBox[] = [];
+  const shown = new Map<string, LabelBox>();
+  const ordered = [...boxes].sort((a, b) => b.priority - a.priority);
+  for (const box of ordered) {
+    if (shown.has(box.id)) continue;
+    const left = box.x - box.width / 2 - padding;
+    const right = box.x + box.width / 2 + padding;
+    const top = box.y - box.height / 2 - padding;
+    const bottom = box.y + box.height / 2 + padding;
+    const hitsLabel = accepted.some(
+      (other) => left < other.x + other.width / 2 && right > other.x - other.width / 2 && top < other.y + other.height / 2 && bottom > other.y - other.height / 2,
+    );
+    if (hitsLabel) continue;
+    const hitsNode = blockers.some((node) => {
+      if (node.id === box.id) return false;
+      const nearestX = Math.max(left, Math.min(node.x, right));
+      const nearestY = Math.max(top, Math.min(node.y, bottom));
+      return (nearestX - node.x) ** 2 + (nearestY - node.y) ** 2 < node.r * node.r;
+    });
+    if (hitsNode) continue;
+    accepted.push(box);
+    shown.set(box.id, box);
+  }
+  return shown;
+}
