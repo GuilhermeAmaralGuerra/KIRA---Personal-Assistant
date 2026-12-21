@@ -1,24 +1,33 @@
 /**
  * Mapa da memória: o "cérebro" da KIRA. Arquivos e assuntos são nós; links e menções são ligações.
- * Arrastar o fundo move, a roda do mouse aproxima, arrastar um nó o puxa, clicar abre o arquivo.
+ * Dois modos: "Cérebro 3D" (canvas com brilho, impulsos e rotação; veja MemoryBrain) e "Simples"
+ * (SVG leve: arrastar o fundo move, a roda aproxima, arrastar um nó o puxa, clicar abre o arquivo).
+ * A escolha fica salva neste PC.
  */
-import { Focus, Network, Search, Sparkles, X } from 'lucide-react';
+import { Focus, Maximize2, Minimize2, Network, Search, Sparkles, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent } from 'react';
 
 import { bridge, errorMessage } from '../../bridge/api';
 import type { MemoryGraph, MemoryGraphNode } from '../../bridge/types';
 import { IconButton } from '../../components/Button';
-import { Toggle } from '../../components/controls';
+import { Segmented, Toggle } from '../../components/controls';
 import { EmptyState } from '../../components/layout';
 import { normalize } from '../../island/normalize';
 import { useNotify } from '../../state/NotifyProvider';
 import { cn } from '../../utils/cn';
-import { bounds, createSimulation, neighbors, settle, step, type Simulation } from './graph';
+import { bounds, createSimulation, neighbors, placeLabels, settle, step, type Simulation } from './graph';
+import { MemoryBrain } from './MemoryBrain';
 
 const PRE_SETTLE_STEPS = 150; // o resto da arrumação aparece animado (o "cérebro" se acomodando)
 const GROUP_TONES: Record<string, string> = { indice: 'accent', raiz: 'c1', projetos: 'c2', diario: 'c3', dados: 'c4' };
 const GROUP_LABELS: Record<string, string> = { indice: 'Índice', raiz: 'Sobre você', projetos: 'Projetos', diario: 'Diário', dados: 'Dados' };
 const tone = (group: string) => GROUP_TONES[group] ?? 'c5';
+const MODE_KEY = 'kira.memoria.mapa';
+type Mode = 'brain' | 'simple';
+const MODES: { value: Mode; label: string }[] = [
+  { value: 'brain', label: 'Cérebro 3D' },
+  { value: 'simple', label: 'Simples' },
+];
 
 interface Camera {
   x: number;
@@ -44,6 +53,14 @@ export function MemoryMap({ version, onOpen }: { version: number; onOpen: (path:
   // Enquanto o usuário não mexe na câmera, ela acompanha o mapa se acomodando.
   const userMoved = useRef(false);
   const fitRef = useRef<() => void>(() => undefined);
+  const [mode, setModeState] = useState<Mode>(() => (localStorage.getItem(MODE_KEY) === 'simple' ? 'simple' : 'brain'));
+  const [expanded, setExpanded] = useState(false);
+  const [resetSignal, setResetSignal] = useState(0);
+  const [reheatSignal, setReheatSignal] = useState(0);
+  const setMode = (next: Mode) => {
+    setModeState(next);
+    localStorage.setItem(MODE_KEY, next);
+  };
 
   useEffect(() => {
     bridge
@@ -60,7 +77,7 @@ export function MemoryMap({ version, onOpen }: { version: number; onOpen: (path:
     const observer = new ResizeObserver(([entry]) => setSize({ width: entry.contentRect.width, height: entry.contentRect.height }));
     observer.observe(element);
     return () => observer.disconnect();
-  }, [hasCanvas]);
+  }, [hasCanvas, mode]);
 
   const visible = useMemo(() => {
     if (!graph) return null;
@@ -95,7 +112,7 @@ export function MemoryMap({ version, onOpen }: { version: number; onOpen: (path:
 
   // Grafo novo: monta a física, adianta a arrumação, enquadra e anima o resto.
   useEffect(() => {
-    if (!visible) return;
+    if (!visible || mode !== 'simple') return;
     sim.current = createSimulation(visible.nodes, visible.edges);
     userMoved.current = false;
     settle(sim.current, PRE_SETTLE_STEPS);
@@ -103,7 +120,7 @@ export function MemoryMap({ version, onOpen }: { version: number; onOpen: (path:
     animate();
     return () => cancelAnimationFrame(raf.current);
     // fit depende do tamanho: enquadrar só quando o grafo muda (o usuário pode ter movido a câmera).
-  }, [visible, animate]);
+  }, [visible, animate, mode]);
 
   const links = useMemo(() => (visible ? neighbors(visible.edges) : new Map<string, Set<string>>()), [visible]);
   const folded = normalize(query.trim());
@@ -169,6 +186,10 @@ export function MemoryMap({ version, onOpen }: { version: number; onOpen: (path:
   };
 
   const reheat = () => {
+    if (mode === 'brain') {
+      setReheatSignal((value) => value + 1);
+      return;
+    }
     if (!sim.current) return;
     sim.current.alpha = 0.6;
     animate();
@@ -180,11 +201,30 @@ export function MemoryMap({ version, onOpen }: { version: number; onOpen: (path:
   }
 
   const nodes = sim.current?.nodes ?? [];
+  // Modo simples: rótulos que cabem sem cobrir outros (o resto aparece ao passar o mouse ou aproximar).
+  const shownLabels =
+    mode === 'simple'
+      ? placeLabels(
+          visible.nodes.flatMap((node, index) => {
+            const point = nodes[index];
+            if (!point) return [];
+            const important = node.id === focusId || Boolean(focusSet?.has(node.id)) || Boolean(matches?.has(node.id));
+            const fontSize = (node.kind === 'file' ? 11 : 9.5) * camera.k;
+            const text = Math.min(26, node.label.length);
+            return [{
+              id: node.id, x: camera.x + point.x * camera.k, y: camera.y + (point.y + point.r + 11) * camera.k - fontSize * 0.35,
+              width: text * fontSize * 0.56, height: fontSize * 1.15,
+              priority: (node.id === focusId ? 1000 : 0) + (important ? 400 : 0) + (node.kind === 'file' ? 200 : 0) + node.degree,
+            }];
+          }),
+          visible.nodes.map((node, index) => ({ id: node.id, x: camera.x + (nodes[index]?.x ?? 0) * camera.k, y: camera.y + (nodes[index]?.y ?? 0) * camera.k, r: (nodes[index]?.r ?? 0) * camera.k })),
+        )
+      : new Set<string>();
   const groups = [...new Set(graph.nodes.map((node) => node.group))];
   const topicCount = graph.nodes.filter((node) => node.kind === 'topic').length;
 
   return (
-    <div className="mmap">
+    <div className={cn('mmap', expanded && 'mmap--expanded')}>
       <div className="mmap__toolbar">
         <div className="tasks__search">
           <Search size={13} aria-hidden />
@@ -206,20 +246,34 @@ export function MemoryMap({ version, onOpen }: { version: number; onOpen: (path:
           <span>Assuntos</span>
           <Toggle label="Mostrar assuntos" checked={showTopics} onChange={setShowTopics} />
         </label>
-        <span className="hint mmap__count">
-          {graph.nodes.length - topicCount} arquivos · {topicCount} assuntos · {graph.edges.length} ligações{graph.truncated ? ' (cortado)' : ''}
-        </span>
+        <span className="mmap__spacer" />
+        <Segmented label="Modo do mapa" value={mode} options={MODES} onChange={setMode} />
         <IconButton icon={Sparkles} label="Reorganizar" onClick={reheat} />
         <IconButton
           icon={Focus}
           label="Centralizar"
           onClick={() => {
+            if (mode === 'brain') {
+              setResetSignal((value) => value + 1);
+              return;
+            }
             userMoved.current = false;
             fit();
           }}
         />
+        <IconButton
+          icon={expanded ? Minimize2 : Maximize2}
+          label={expanded ? 'Voltar ao tamanho normal' : 'Expandir o mapa'}
+          onClick={() => setExpanded((value) => !value)}
+        />
       </div>
 
+      {mode === 'brain' ? (
+        <div className="mmap__canvas mmap__canvas--brain">
+          <MemoryBrain nodes={visible.nodes} edges={visible.edges} matches={matches} onOpen={onOpen} resetSignal={resetSignal} reheatSignal={reheatSignal} />
+          <Legend groups={groups} count={`${graph.nodes.length - topicCount} arquivos · ${topicCount} assuntos · ${graph.edges.length} ligações${graph.truncated ? ' (cortado)' : ''}`} />
+        </div>
+      ) : (
       <div
         ref={box}
         className={cn('mmap__canvas', drag.current?.kind === 'pan' && 'mmap__canvas--panning')}
@@ -251,7 +305,7 @@ export function MemoryMap({ version, onOpen }: { version: number; onOpen: (path:
               const point = nodes[index];
               if (!point) return null;
               const dim = (focusSet && !focusSet.has(node.id)) || (matches && !matches.has(node.id));
-              const showLabel = node.kind === 'file' || camera.k > 1.4 || focusSet?.has(node.id) || matches?.has(node.id);
+              const showLabel = shownLabels.has(node.id);
               return (
                 <g
                   key={node.id}
@@ -278,18 +332,26 @@ export function MemoryMap({ version, onOpen }: { version: number; onOpen: (path:
             })}
           </g>
         </svg>
-        <div className="mmap__legend" aria-label="Legenda">
-          {groups.map((group) => (
-            <span key={group} className="mmap__legend-item">
-              <span className={cn('mmap__swatch', `mmap__node--${tone(group)}`)} aria-hidden />
-              {GROUP_LABELS[group] ?? group}
-            </span>
-          ))}
-          <span className="mmap__legend-item">
-            <span className="mmap__swatch mmap__swatch--topic" aria-hidden /> assunto
-          </span>
-        </div>
+        <Legend groups={groups} count={`${graph.nodes.length - topicCount} arquivos · ${topicCount} assuntos · ${graph.edges.length} ligações${graph.truncated ? ' (cortado)' : ''}`} />
       </div>
+      )}
+    </div>
+  );
+}
+
+function Legend({ groups, count }: { groups: string[]; count: string }) {
+  return (
+    <div className="mmap__legend" aria-label="Legenda">
+      {groups.map((group) => (
+        <span key={group} className="mmap__legend-item">
+          <span className={cn('mmap__swatch', `mmap__node--${tone(group)}`)} aria-hidden />
+          {GROUP_LABELS[group] ?? group}
+        </span>
+      ))}
+      <span className="mmap__legend-item">
+        <span className="mmap__swatch mmap__swatch--topic" aria-hidden /> assunto
+      </span>
+      <span className="mmap__legend-count">{count}</span>
     </div>
   );
 }
